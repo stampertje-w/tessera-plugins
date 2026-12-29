@@ -104,6 +104,7 @@ In the screen's **Plugins** tab in Tessera, under Settings (no new build needed)
 
 ## Good to know
 
+- Run on real hardware: the 10.1" Guition (JC8012P4A1). Only rendered, not tried on a device: CYD 2.8", Guition 4", Waveshare 4.3".
 - An update keeps the options of your tiles and the settings on the screen.
 - A reminder on the screen is lost when the screen restarts; a Home Assistant timer is not.
 - Without a timer or a status that reaches the screen, a message only shows once the tile's page has been drawn.
