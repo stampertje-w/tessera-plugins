@@ -1,6 +1,6 @@
 # Wasmoment: washer and dryer on one tile, and the cheapest moment to wash. Every word is in translations/.
 id: wasmoment
-version: 0.2.0
+version: 0.3.0
 api: "0.31"
 icon: washing-machine
 maintainer: stampertje-w
@@ -69,6 +69,10 @@ tiles:
       - { id: timer_start, kind: entity, domains: [timer], label: timer_start }
       - { id: timer_dry, kind: entity, domains: [timer], label: timer_dry }
       - { id: done_popup, kind: toggle, default: true, label: done_popup }
+
+settings:
+  - { key: wasmoment_language, label: setting_language, hint: setting_language_hint }
+  - { key: wasmoment_tile_look, label: setting_style, hint: setting_style_hint }
 
 cards:
   - { id: moments, name: card_name, wide: true }

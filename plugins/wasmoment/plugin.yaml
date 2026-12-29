@@ -1,1 +1,23 @@
 wasmoment:
+  language: wasmoment_language
+  look: wasmoment_look
+
+select:
+  - platform: template
+    id: wasmoment_language
+    name: "Wasmoment language"
+    icon: mdi:translate
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options: ["Screen", "English", "Nederlands", "Deutsch"]
+    initial_option: "Screen"
+  - platform: template
+    id: wasmoment_look
+    name: "Wasmoment tile look"
+    icon: mdi:view-dashboard
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options: ["Box", "Timeline"]
+    initial_option: "Box"

@@ -1,4 +1,6 @@
 #include "wasmoment.h"
+#include <cstring>
+#include "texts.h"
 #include "esphome/core/log.h"
 #include <algorithm>
 #include <cctype>
@@ -94,11 +96,19 @@ struct Key {
 
 // ---- the plugin --------------------------------------------------------------------------------------------------------
 
+const char *Wasmoment::tr(const char *key) const {
+  const size_t lang = index_(language_);
+  if (lang)
+    for (const auto &row : TEXTS)
+      if (!strcmp(row[0], key)) return row[lang];
+  return this->text(key);
+}
+
 std::string Wasmoment::money(float euro) const {
   char b[24];
   snprintf(b, sizeof(b), "€%.2f", euro);
   std::string s = b;
-  const std::string dot = this->text("decimal");
+  const std::string dot = this->tr("decimal");
   if (dot == ",") std::replace(s.begin(), s.end(), '.', ',');
   return s;
 }
@@ -237,7 +247,7 @@ class Notice : public tessera::Popup {
     place(title_, 0, c.key + gap, c.width, th);
     place(body_, 0, c.key + gap + th + gap, c.width, bh);
     ok_.make(c.parent);
-    ok_.show(0, c.key + 3 * gap + th + bh, c.width, ui::mm(9), plugin_->text("ok"));
+    ok_.show(0, c.key + 3 * gap + th + bh, c.width, ui::mm(9), plugin_->tr("ok"));
   }
   void on_tap() override { tessera::close_popup(plugin_); }
 
@@ -249,7 +259,7 @@ class Notice : public tessera::Popup {
 };
 
 void Wasmoment::popup_(const char *title, const char *body) {
-  const std::string t = this->text(title), b = this->text(body);
+  const std::string t = this->tr(title), b = this->tr(body);
   tessera::show_popup(this, [this, t, b]() { return new Notice(this, t, b); });
 }
 
@@ -289,10 +299,10 @@ void Wasmoment::on_interval(uint32_t) {
 static std::string state_text(const Wasmoment &p, const Unit &u, const Machine &m, bool washer, uint32_t now,
                               bool with_watt) {
   static const char *const KEYS[] = {"unknown", "off", "standby", "running", "done"};
-  std::string s = p.text(KEYS[static_cast<int>(m.state)]);
+  std::string s = p.tr(KEYS[static_cast<int>(m.state)]);
   if (washer && m.state == State::RUNNING && m.since) {
     const uint32_t end = m.since + static_cast<uint32_t>(u.cfg.wash_hours * 3600);
-    if (end > now) return s + " · " + tessera::fill(p.text("left"), "h", hours_left(end - now));
+    if (end > now) return s + " · " + tessera::fill(p.tr("left"), "h", hours_left(end - now));
   }
   if (with_watt && m.has_watt) {
     char b[24];
@@ -303,15 +313,30 @@ static std::string state_text(const Wasmoment &p, const Unit &u, const Machine &
 }
 
 static std::string day_word(const Wasmoment &p, const Moment &m, uint32_t now) {
-  if (m.night) return p.text("night");
-  return p.text(tessera::days_from_today(m.s) == 0 ? "today" : "tomorrow");
+  if (m.night) return p.tr("night");
+  return p.tr(tessera::days_from_today(m.s) == 0 ? "today" : "tomorrow");
 }
 
 static std::string how_line(const Wasmoment &p, const Unit &u, const Moment &m, uint32_t now) {
   const ::wasmoment_plan::Delay d = ::wasmoment_plan::delay_for(u.prices, u.cfg, m, now);
-  std::string s = d.hours ? tessera::format(p.text("set_delay"), d.hours) : std::string(p.text("start_now"));
-  if (u.cfg.dry_q()) s += " · " + tessera::fill(p.text("dryer_at"), "t", tessera::clock_text(d.hours ? d.dry : m.ds));
+  std::string s = d.hours ? tessera::format(p.tr("set_delay"), d.hours) : std::string(p.tr("start_now"));
+  if (u.cfg.dry_q()) s += " · " + tessera::fill(p.tr("dryer_at"), "t", tessera::clock_text(d.hours ? d.dry : m.ds));
   return s;
+}
+
+static void hour_row(lv_obj_t *const *labels, int x, int y, int w, int first, int line) {
+  const int every = w / 8 >= 2 * line ? 3 : 6;
+  for (int i = 0; i < 24; i++) {
+    if ((first + i) % every) {
+      hide(labels[i]);
+      continue;
+    }
+    char b[4];
+    snprintf(b, sizeof(b), "%02d", (first + i) % 24);
+    say(labels[i], b, Font::BODY, theme::MUTED);
+    // left edge on the hour it names; the last one may not run past the graph
+    place(labels[i], x + i * w / 24, y, std::min(every * w / 24, w - i * w / 24), line);
+  }
 }
 
 class WashTile : public tessera::Tile {
@@ -356,12 +381,19 @@ class WashTile : public tessera::Tile {
     }
     right(state1_), right(state2_), right(price_), right(saved_);
     for (lv_obj_t *&b : bar_) b = ui::block(c.parent, theme::TRACK), hide(b);
+    for (lv_obj_t *&h : hour_) h = ui::label(c.parent, Font::BODY, theme::MUTED), hide(h);
     for (int i = 0; i < 2; i++) {
       box_[i] = ui::block(c.parent, theme::TRACK);
       hide(box_[i]);
       icon_[i] = ui::label(box_[i], Font::ICON_SMALL, theme::INK);
       what_[i] = ui::label(box_[i], Font::BODY, theme::INK);
     }
+    for (lv_obj_t *&m : mark_) m = ui::label(c.parent, Font::ICON_SMALL, theme::INK_SOFT), hide(m);
+    hero_ = ui::block(c.parent, theme::RAISED);
+    hide(hero_);
+    for (lv_obj_t **l : {&h_title_, &h_when_, &h_how_, &h_span_, &h_cost_, &h_saved_}) *l = ui::label(hero_, Font::BODY, theme::INK);
+    right(h_cost_);
+    hero_key_.make(hero_);
     key_.make(c.parent);
   }
 
@@ -390,7 +422,7 @@ class WashTile : public tessera::Tile {
     if (done_) {
       done_ = false, u.done_shown = true;
       const Wasmoment *p = plugin_;
-      tessera::show_popup(plugin_, [p]() { return new Notice(p, p->text("pop_done"), p->text("pop_done_body")); });
+      tessera::show_popup(plugin_, [p]() { return new Notice(p, p->tr("pop_done"), p->tr("pop_done_body")); });
     }
     // The prices move on: plan again every minute.
     if (epoch / 60 != minute_) minute_ = epoch / 60, plugin_->plan(u, epoch);
@@ -401,7 +433,7 @@ class WashTile : public tessera::Tile {
 
   void on_tap() override {
     Unit &u = plugin_->unit(tile_);
-    if (key_.hit(tessera::tap_point())) {
+    if (key_.hit(tessera::tap_point()) || hero_key_.hit(tessera::tap_point())) {
       if (u.remind_start || u.remind_dry)
         plugin_->cancel(u);
       else if (u.best.ok())
@@ -451,51 +483,152 @@ class WashTile : public tessera::Tile {
   void draw_(Unit &u, uint32_t now) {
     for (lv_obj_t *l : {name1_, state1_, name2_, state2_, head_, head2_, price_, sub_, saved_}) hide(l);
     for (lv_obj_t *l : bar_) hide(l);
+    for (lv_obj_t *l : hour_) hide(l);
     for (lv_obj_t *l : box_) hide(l);
-    key_.gone();
+    for (lv_obj_t *l : mark_) hide(l);
+    hide(hero_);
+    key_.gone(), hero_key_.gone();
     y_ = 0;
     if (!u.washer.present) {
-      line_(head_, plugin_->text("choose"), Font::BODY, theme::MUTED, 0, width_);
+      line_(head_, plugin_->tr("choose"), Font::BODY, theme::MUTED, 0, width_);
       return;
     }
-    if (!narrow_ && u.source && now) {
+    if (plugin_->timeline() && !narrow_ && u.source && now)
       timeline_(u, now);
-      return;
-    }
-    const bool big = !narrow_ && height_ >= 9 * ui::line_height(Font::BODY);
-    const Font body = big ? Font::BODY_LARGE : Font::BODY, strong = big ? Font::HEADLINE : Font::BODY_LARGE;
-    const int row = ui::line_height(body);
-    const bool one_line = narrow_ || height_ < 3 * row + ui::line_height(strong);
-    if (one_line) {
-      std::string s = state_text(*plugin_, u, u.washer, false, now, false);
-      if (!narrow_) s = std::string(plugin_->text("washer")) + " " + s;
-      if (u.dryer.present) s += " / " + (narrow_ ? std::string() : std::string(plugin_->text("dryer")) + " ") + state_text(*plugin_, u, u.dryer, false, now, false);
-      if (line_(name1_, s, Font::BODY, theme::MUTED, 0, width_)) y_ += row;
-    } else {
-      const int half = width_ * 2 / 5;
-      line_(name1_, plugin_->text("washer"), body, theme::INK, 0, half);
-      if (line_(state1_, state_text(*plugin_, u, u.washer, true, now, true), body, theme::INK_SOFT, half,
-                width_ - half))
-        y_ += row;
-      if (u.dryer.present) {
-        line_(name2_, plugin_->text("dryer"), body, theme::INK, 0, half);
-        if (line_(state2_, state_text(*plugin_, u, u.dryer, false, now, true), body, theme::INK_SOFT, half,
-                  width_ - half))
-          y_ += row;
-      }
-    }
-    if (!u.source || !now) return;
-    y_ += ui::px(6);
-    if (!u.best.ok()) {
-      line_(sub_, plugin_->text(u.prices.p.empty() && !plugin_->feed(u.source).failed ? "loading" : "no_prices"), body, theme::MUTED, 0,
-            width_);
-      return;
-    }
-    const std::string word = day_word(*plugin_, u.best, now);
-    if (line_(head_, tessera::clock_text(u.best.s), Font::HEADLINE, theme::INK, 0, width_))
-      y_ += ui::line_height(Font::HEADLINE);
-    line_(sub_, word + " · " + plugin_->money(u.best.cost), body, theme::MUTED, 0, width_);
+    else
+      design_(u, now);
+  }
 
+  // A machine as a short word after its icon: two of them side by side, for the narrow tile.
+  void short_status_(Unit &u, int i, int x, int w, uint32_t now) {
+    const Machine &m = i ? u.dryer : u.washer;
+    const int ih = ui::line_height(Font::ICON_SMALL), lh = std::max(ih, ui::line_height(Font::BODY));
+    say(mark_[i], ui::icon(i ? 0xF0917 : 0xF072A), Font::ICON_SMALL, theme::INK_SOFT);
+    place(mark_[i], x, y_ + (lh - ih) / 2, ih, ih);
+    line_(i ? name2_ : name1_, state_text(*plugin_, u, m, false, now, false), Font::BODY,
+          m.state == State::RUNNING ? theme::ACCENT : theme::INK, x + ih + ui::px(4), w - ih - ui::px(4));
+  }
+
+  // A row of the design: icon and name left, the state in a pill right.
+  void machine_row_(Unit &u, int i, int rh, uint32_t now) {
+    const Machine &m = i ? u.dryer : u.washer;
+    const int ih = ui::line_height(Font::ICON_SMALL), th = ui::line_height(Font::BODY), pad = ui::px(8);
+    const std::string state = state_text(*plugin_, u, m, !i, now, true);
+    const int pw = std::min(width_ * 3 / 5, ui::text_width(state, Font::BODY) + 2 * pad), ph = rh - ui::px(3);
+    say(mark_[i], ui::icon(i ? 0xF0917 : 0xF072A), Font::ICON_SMALL, theme::INK_SOFT);
+    place(mark_[i], 0, y_ + (rh - ih) / 2, ih, ih);
+    lv_obj_t *name = i ? name2_ : name1_;
+    say(name, plugin_->tr(i ? "dryer" : "washer"), Font::BODY, theme::INK);
+    place(name, ih + pad / 2, y_ + (rh - th) / 2, width_ - ih - pad - pw, th);
+    place(box_[i], width_ - pw, y_ + (rh - ph) / 2, pw, ph);
+    lv_obj_set_style_bg_color(
+        box_[i], lv_color_mix(ui::color(m.state == State::RUNNING ? theme::ACCENT : theme::INK), ui::card_color(),
+                              m.state == State::RUNNING ? 110 : 22), 0);
+    hide(icon_[i]);
+    say(what_[i], state, Font::BODY, theme::INK);
+    center(what_[i]);
+    place(what_[i], 0, (ph - th) / 2, pw, th);
+    y_ += rh;
+  }
+
+  // The first design: the machines with their state, under them the best moment in a box with its reminder.
+  void design_(Unit &u, uint32_t now) {
+    const int line = ui::line_height(Font::BODY), big = ui::line_height(Font::HEADLINE), gap = ui::px(6);
+    const bool waiting = !u.best.ok();
+    const char *wait = plugin_->tr(u.prices.p.empty() && u.source && !plugin_->feed(u.source).failed ? "loading" : "no_prices");
+
+    if (narrow_) {
+      short_status_(u, 0, 0, u.dryer.present ? width_ / 2 : width_, now);
+      if (u.dryer.present) short_status_(u, 1, width_ / 2, width_ - width_ / 2, now);
+      y_ += std::max(line, ui::line_height(Font::ICON_SMALL));
+      if (!u.source || !now) return;
+      if (waiting) {
+        line_(sub_, wait, Font::BODY, theme::MUTED, 0, width_);
+        return;
+      }
+      if (line_(head_, tessera::clock_text(u.best.s), Font::HEADLINE, theme::INK, 0, width_)) y_ += big;
+      line_(sub_, day_word(*plugin_, u.best, now) + " · " + plugin_->money(u.best.cost), Font::BODY, theme::MUTED, 0, width_);
+      return;
+    }
+
+    const int rows = u.dryer.present ? 2 : 1, rh = std::max(line, ui::line_height(Font::ICON_SMALL)) + ui::px(3);
+    if (height_ < rows * rh) {  // too low for rows: one line
+      std::string s = std::string(plugin_->tr("washer")) + " " + state_text(*plugin_, u, u.washer, false, now, false);
+      if (u.dryer.present)
+        s += " / " + std::string(plugin_->tr("dryer")) + " " + state_text(*plugin_, u, u.dryer, false, now, false);
+      line_(name1_, s, Font::BODY, theme::MUTED, 0, width_);
+      return;
+    }
+    for (int i = 0; i < rows; i++) machine_row_(u, i, rh, now);
+    if (!u.source || !now) return;
+    y_ += gap;
+    if (waiting) {
+      line_(sub_, wait, Font::BODY, theme::MUTED, 0, width_);
+      return;
+    }
+    const Moment &m = u.best;
+    const std::string when =
+        day_word(*plugin_, m, now) + " " + tessera::clock_text(m.s) + "–" + tessera::clock_text(m.e);
+    const int pad = ui::px(8), kh = ui::mm(7), room = height_ - y_;
+
+    if (room < 2 * pad + big + line + kh) {  // no room for the box: the moment and how to set it
+      const int cw = ui::text_width(plugin_->money(m.cost), Font::BODY) + pad;
+      if (line_(head_, when, Font::BODY, theme::INK, 0, width_ - cw)) {
+        line_(price_, plugin_->money(m.cost), Font::BODY, theme::INK, width_ - cw, cw);
+        y_ += line;
+      }
+      line_(sub_, how_line(*plugin_, u, m, now), Font::BODY, theme::MUTED, 0, width_);
+      return;
+    }
+
+    // What fits, in this order: the title, the wash and dryer times, the saving.
+    int left = room - (2 * pad + big + line + kh + gap);
+    const bool title = left >= line;
+    if (title) left -= line;
+    const bool span = left >= big;
+    if (span) left -= big;
+    const float save = u.now.ok() ? u.now.cost - m.cost : 0;
+    const bool saving = left >= line && save >= 0.005f;
+
+    const int iw = width_ - 2 * pad - 2 * ui::px(2);
+    for (lv_obj_t *l : {h_title_, h_when_, h_how_, h_span_, h_cost_, h_saved_}) hide(l);
+    int y = pad;
+    auto row = [&](lv_obj_t *l, const std::string &text, Font font, theme::Role role, int x, int w) {
+      say(l, text, font, role);
+      place(l, x, y, w, ui::line_height(font));
+    };
+    if (title) row(h_title_, plugin_->tr("best"), Font::BODY, theme::ACCENT, pad, iw), y += line;
+    const int cw = span ? 0 : ui::text_width(plugin_->money(m.cost), Font::BODY) + pad;
+    const Font wf = ui::text_width(when, Font::HEADLINE) <= iw - cw ? Font::HEADLINE : Font::BODY_LARGE;
+    row(h_when_, when, wf, theme::INK, pad, iw - cw);
+    if (!span) row(h_cost_, plugin_->money(m.cost), Font::BODY, theme::INK, pad + iw - cw, cw);
+    y += big;
+    row(h_how_, how_line(*plugin_, u, m, now), Font::BODY, theme::INK, pad, iw), y += line;
+    if (span) {
+      std::string text = tessera::fill(plugin_->tr("wash_span"), "t",
+                                       tessera::clock_text(m.s) + "–" +
+                                           tessera::clock_text(m.s + static_cast<uint32_t>(u.cfg.wash_hours * 3600)));
+      if (u.cfg.dry_q()) text += " · " + tessera::fill(plugin_->tr("dryer_at"), "t", tessera::clock_text(m.ds));
+      const int pw = ui::text_width(plugin_->money(m.cost), Font::HEADLINE) + ui::px(2);
+      say(h_span_, text, Font::BODY, theme::MUTED);
+      place(h_span_, pad, y + (big - line) / 2, iw - pw - gap, line);
+      row(h_cost_, plugin_->money(m.cost), Font::HEADLINE, theme::INK, pad + iw - pw, pw);
+      y += big;
+    }
+    if (saving) {
+      row(h_saved_, tessera::fill(plugin_->tr("cheaper"), "p", plugin_->money(save)), Font::BODY, theme::MARK_GREEN, pad, iw);
+      y += line;
+    }
+    y += gap;
+    const bool set = u.remind_start || u.remind_dry;
+    hero_key_.show(pad, y, iw, kh, plugin_->tr(set ? "cancel" : "remind"), !set);
+    hero_key_.y += y_;  // drawn inside the box, hit on the tile
+    hero_key_.x += ui::px(2);
+    y += kh + pad;
+    place(hero_, 0, y_, width_, y);
+    lv_obj_set_style_bg_opa(hero_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(hero_, ui::px(2), 0);
+    lv_obj_set_style_border_color(hero_, ui::color(theme::ACCENT), 0);
   }
 
   Wasmoment *plugin_;
@@ -516,20 +649,20 @@ class WashTile : public tessera::Tile {
       for (int i = 0; i < count; i++) chip_(u, i, i * (cw + gap), bottom, cw, kh, now);
       bottom -= gap;
     } else {
-      std::string s = std::string(plugin_->text("washer")) + " " + state_text(*plugin_, u, u.washer, false, now, false);
+      std::string s = std::string(plugin_->tr("washer")) + " " + state_text(*plugin_, u, u.washer, false, now, false);
       if (u.dryer.present)
-        s += " / " + std::string(plugin_->text("dryer")) + " " + state_text(*plugin_, u, u.dryer, false, now, false);
+        s += " / " + std::string(plugin_->tr("dryer")) + " " + state_text(*plugin_, u, u.dryer, false, now, false);
       if (line_(name1_, s, Font::BODY, theme::MUTED, 0, w)) y_ += line;
     }
     if (!u.best.ok()) {
-      line_(sub_, plugin_->text(u.prices.p.empty() && !plugin_->feed(u.source).failed ? "loading" : "no_prices"),
+      line_(sub_, plugin_->tr(u.prices.p.empty() && !plugin_->feed(u.source).failed ? "loading" : "no_prices"),
             Font::BODY, theme::MUTED, 0, w);
       return;
     }
     const float saved = u.now.ok() ? u.now.cost - u.best.cost : 0;
-    if (full && line_(head_, plugin_->text("best"), Font::BODY, theme::MUTED, 0, w / 2)) {
+    if (full && line_(head_, plugin_->tr("best"), Font::BODY, theme::MUTED, 0, w / 2)) {
       if (saved >= 0.005f)
-        line_(saved_, tessera::fill(plugin_->text("cheaper"), "p", plugin_->money(saved)), Font::BODY, theme::MARK_GREEN,
+        line_(saved_, tessera::fill(plugin_->tr("cheaper"), "p", plugin_->money(saved)), Font::BODY, theme::MARK_GREEN,
               w / 2, w - w / 2);
       y_ += line;
     }
@@ -543,7 +676,7 @@ class WashTile : public tessera::Tile {
     y_ += bh;
     if (y_ + line <= bottom) {
       const uint32_t next = u.remind_start ? u.remind_start : u.remind_dry;
-      line_(sub_, next ? tessera::fill(plugin_->text("reminding"), "t", tessera::clock_text(next))
+      line_(sub_, next ? tessera::fill(plugin_->tr("reminding"), "t", tessera::clock_text(next))
                        : day_word(*plugin_, u.best, now) + " · " + how_line(*plugin_, u, u.best, now),
             Font::BODY, theme::MUTED, 0, w);
       y_ += line;
@@ -555,6 +688,8 @@ class WashTile : public tessera::Tile {
     const Machine &m = i ? u.dryer : u.washer;
     const int ih = ui::line_height(Font::ICON_SMALL), th = ui::line_height(Font::BODY), pad = ui::px(8);
     place(box_[i], x, y, w, h);
+    lv_obj_remove_flag(icon_[i], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_text_align(what_[i], LV_TEXT_ALIGN_LEFT, 0);
     lv_obj_set_style_bg_color(box_[i], lv_color_mix(ui::color(theme::INK), ui::card_color(), 26), 0);
     say(icon_[i], ui::icon(i ? 0xF0917 : 0xF072A), Font::ICON_SMALL,
         m.state == State::RUNNING || m.state == State::DONE ? theme::MARK_GREEN : theme::INK_SOFT);
@@ -564,6 +699,9 @@ class WashTile : public tessera::Tile {
   }
 
   void bars_(Unit &u, uint32_t now, int y, int h) {
+    const int line = ui::line_height(Font::BODY);
+    const bool labels = h >= 3 * line;
+    if (labels) h -= line;
     if (h < ui::px(14)) return;
     const uint32_t washed = u.best.s + static_cast<uint32_t>(u.cfg.wash_hours * 3600);
     uint32_t from = now - now % 3600;
@@ -585,9 +723,13 @@ class WashTile : public tessera::Tile {
       place(bar_[i], x, y + h - bh, bw > 0 ? bw : 1, bh);
       fill(bar_[i], t + 1800 > u.best.s && t < washed ? theme::MARK_GREEN : theme::TRACK);
     }
+    if (labels) hour_row(hour_, 0, y + h, width_, tessera::local_time(from).hour, line);
   }
 
   static constexpr int BARS = 48;
+  lv_obj_t *hour_[24]{};
+  lv_obj_t *mark_[2]{}, *hero_{}, *h_title_{}, *h_when_{}, *h_how_{}, *h_span_{}, *h_cost_{}, *h_saved_{};
+  Key hero_key_;
   int width_ = 0, height_ = 0, tile_ = -1, y_ = 0;
   bool narrow_ = false, done_ = false;
   uint32_t minute_ = 0;
@@ -601,18 +743,22 @@ class WashTile : public tessera::Tile {
 static bool reminds(const Unit &u, const Moment &m) {
   return (u.remind_dry && u.remind_dry == m.ds) || (u.remind_start && u.remind_start + 600 == m.s);
 }
+static bool can_remind(const Unit &u, const Moment &m, uint32_t now) {
+  return (!m.night && m.s > now + 600) || (u.cfg.dry_q() && m.ds > now + 60);
+}
 
+// Wide screens: the best moment and the other moments on the left, the day's prices on the right. Else one column.
 class MomentsCard : public tessera::Card {
  public:
   explicit MomentsCard(Wasmoment *plugin) : plugin_(plugin) {}
-  static constexpr int BARS = 96, ROWS = 4;
+  static constexpr int BARS = 96, ROWS = 3, HOURS = 24;
 
   void open(const tessera::CardContext &c) override {
     width_ = c.width, height_ = c.height, tile_ = c.tile;
-    top_ = ui::label(c.parent, Font::BODY, theme::MUTED);
-    for (auto &b : bars_) b = ui::block(c.parent, theme::TRACK);
-    for (auto &h : hours_) h = ui::label(c.parent, Font::BODY, theme::MUTED);
-    for (auto &t : tabs_) t.make(c.parent);
+    hero_ = ui::block(c.parent, theme::RAISED);
+    for (lv_obj_t **l : {&title_, &when_, &how_, &span_, &cost_, &saved_}) *l = ui::label(hero_, Font::BODY, theme::INK);
+    right(cost_);
+    remind_.make(hero_), started_.make(hero_);
     for (auto &r : rows_) {
       r.box = ui::block(c.parent, theme::RAISED);
       r.what = ui::label(r.box, Font::BODY, theme::INK);
@@ -621,7 +767,22 @@ class MomentsCard : public tessera::Card {
       right(r.cost);
       r.key.make(r.box);
     }
-    started_.make(c.parent);
+    for (lv_obj_t **l : {&head_, &stats_, &now_}) *l = ui::label(c.parent, Font::BODY, theme::INK);
+    right(stats_);
+    // An LVGL slider keeps its drags: unseen, under the bars, it tells which quarter the finger is on.
+    chart_ = lv_slider_create(c.parent);
+    lv_obj_remove_style_all(chart_);
+    lv_slider_set_range(chart_, 0, BARS);
+    lv_obj_add_event_cb(chart_, &MomentsCard::scrubbed_, LV_EVENT_VALUE_CHANGED, this);
+    for (auto &b : bars_) b = ui::block(chart_, theme::TRACK);
+    for (auto &h : hours_) h = ui::label(c.parent, Font::BODY, theme::MUTED);
+    for (int i = 0; i < 3; i++) {
+      dot_[i] = ui::block(c.parent, theme::TRACK);
+      legend_[i] = ui::label(c.parent, Font::BODY, theme::MUTED);
+    }
+    for (auto &t : tabs_) t.make(c.parent);
+    help_.make(c.parent);
+    body_ = ui::text(c.parent, Font::BODY, theme::INK);
     // Open on the day the best moment is on.
     const Unit &u = plugin_->unit(tile_);
     if (u.best.ok()) view_ = tessera::days_from_today(u.best.night ? u.best.ds : u.best.s) > 0 ? 1 : 0;
@@ -635,14 +796,11 @@ class MomentsCard : public tessera::Card {
     Unit &u = plugin_->unit(tile_);
     const tessera::Point p = tessera::tap_point();
     for (int i = 0; i < 2; i++)
-      if (tabs_[i].hit(p)) view_ = i;
+      if (tabs_[i].hit(p)) view_ = i, picked_ = -1;
+    if (help_.hit(p)) explain_ = !explain_;
+    if (remind_.hit(p)) toggle_(u, u.best);
     for (auto &r : rows_)
-      if (r.key.hit(p)) {
-        if (reminds(u, r.moment))
-          plugin_->cancel(u);
-        else
-          plugin_->remind(u, r.moment, tessera::epoch());
-      }
+      if (r.key.hit(p)) toggle_(u, r.moment);
     if (started_.hit(p)) plugin_->started(u);
     draw_();
   }
@@ -654,32 +812,128 @@ class MomentsCard : public tessera::Card {
     Moment moment;
   };
 
-  static std::string cents(const Wasmoment &p, float euro) {
+  static void scrubbed_(lv_event_t *e) {
+    auto *self = static_cast<MomentsCard *>(lv_event_get_user_data(e));
+    self->picked_ = std::min<int>(BARS - 1, lv_slider_get_value(self->chart_));
+    self->draw_();
+  }
+
+  void toggle_(Unit &u, const Moment &m) {
+    if (reminds(u, m))
+      plugin_->cancel(u);
+    else
+      plugin_->remind(u, m, tessera::epoch());
+  }
+
+  std::string cents_(float euro) const {
     char b[16];
     snprintf(b, sizeof(b), "%.1f", euro * 100);
     std::string s = b;
-    if (std::string(p.text("decimal")) == ",") std::replace(s.begin(), s.end(), '.', ',');
+    if (std::string(plugin_->tr("decimal")) == ",") std::replace(s.begin(), s.end(), '.', ',');
     return s;
+  }
+
+  static std::string span_text(uint32_t from, float hours) {
+    return tessera::clock_text(from) + "–" + tessera::clock_text(from + static_cast<uint32_t>(hours * 3600));
   }
 
   void draw_() {
     Unit &u = plugin_->unit(tile_);
     const uint32_t now = tessera::epoch();
     if (!now) return;
-    const uint32_t day = day_start(now) + view_ * 86400;
-    const int line = ui::line_height(Font::BODY), gap = ui::px(6);
-    const bool small = height_ < 14 * line;
-    const int kh = small ? line * 2 : ui::mm(8), rk = small ? line * 2 : ui::mm(8);
+    const int line = ui::line_height(Font::BODY), big = ui::line_height(Font::HEADLINE), gap = ui::px(6), pad = ui::px(10);
+    const bool wide = width_ * 4 >= height_ * 5 && height_ >= 14 * line;
+    const bool roomy = height_ >= 12 * line;
+    const int kh = roomy ? ui::mm(8) : line * 2;
+    const int lw = wide ? width_ * 2 / 5 : width_;
+    int y = hero_draw_(u, now, lw, kh, roomy, line, big, gap, pad) + gap;
+    rows_draw_(u, now, lw, y, wide, line, gap);
+    const int x = wide ? lw + 2 * gap : 0;
+    prices_draw_(u, now, x, wide ? 0 : y, width_ - x, wide, kh, line, gap);
+  }
 
+  int hero_draw_(Unit &u, uint32_t now, int w, int kh, bool roomy, int line, int big, int gap, int pad) {
+    const Moment &m = u.best;
+    const int iw = w - 2 * pad;
+    int y = pad;
+    auto row = [&](lv_obj_t *l, const std::string &text, Font font, theme::Role role, int lh) {
+      say(l, text, font, role);
+      place(l, pad, y, iw, lh);
+      y += lh;
+    };
+    row(title_, plugin_->tr(m.ok() ? "best" : plugin_->feed(u.source).failed ? "no_prices" : "loading"), Font::BODY,
+        theme::MUTED, line);
+    if (!m.ok()) {
+      hide(when_), hide(how_), hide(span_), hide(cost_), hide(saved_), remind_.gone(), started_.gone();
+      place(hero_, 0, 0, w, y + pad);
+      return y + pad;
+    }
+    row(when_, day_word(*plugin_, m, now) + " " + tessera::clock_text(m.s) + " – " + tessera::clock_text(m.e),
+        Font::HEADLINE, theme::INK, big);
+    row(how_, how_line(*plugin_, u, m, now), Font::BODY, theme::INK, line);
+    std::string span = tessera::fill(plugin_->tr("wash_span"), "t", span_text(m.s, u.cfg.wash_hours));
+    if (u.cfg.dry_q()) span += " · " + tessera::fill(plugin_->tr("dryer_at"), "t", span_text(m.ds, u.cfg.dry_hours));
+    say(span_, span, Font::BODY, theme::MUTED);
+    say(cost_, plugin_->money(m.cost), Font::HEADLINE, theme::INK);
+    place(span_, pad, y + (big - line) / 2, iw * 3 / 4, line);
+    place(cost_, pad + iw * 3 / 4, y, iw - iw * 3 / 4, big);
+    y += big;
+    const float saved = u.now.ok() ? u.now.cost - m.cost : 0;
+    if (roomy && saved >= 0.005f)
+      row(saved_, tessera::fill(plugin_->tr("cheaper"), "p", plugin_->money(saved)), Font::BODY, theme::MARK_GREEN, line);
+    else
+      hide(saved_);
+    y += gap;
+    const int half = (iw - gap) / 2;
+    if (can_remind(u, m, now)) {
+      remind_.show(pad, y, half, kh, plugin_->tr(reminds(u, m) ? "cancel" : "remind"), !reminds(u, m));
+    } else
+      remind_.gone();
+    started_.show(pad + half + gap, y, half, kh, plugin_->tr("started"), false);
+    y += kh + pad;
+    place(hero_, 0, 0, w, y);
+    return y;
+  }
+
+  void rows_draw_(Unit &u, uint32_t now, int w, int y, bool wide, int line, int gap) {
+    const uint32_t day = day_start(now) + view_ * 86400;
     std::vector<Moment> list;
     if (u.nights[view_].ok()) list.push_back(u.nights[view_]);
     for (const Moment &m : u.days)
       if (day_start(m.s) == day) list.push_back(m);
-    Moment pick;  // the cheapest moment of the day shown
-    for (const Moment &m : list)
-      if (!pick.ok() || m.cost < pick.cost) pick = m;
-    const uint32_t washed = pick.s + static_cast<uint32_t>(u.cfg.wash_hours * 3600);
+    const int rk = ui::mm(8), rh = std::max(2 * line, rk) + 2 * gap;
+    int shown = 0;
+    size_t next = 0;
+    for (Row &r : rows_) {
+      while (next < list.size() && u.best.ok() && list[next].s == u.best.s && list[next].night == u.best.night) next++;
+      if (!wide || next >= list.size() || y + rh - gap > height_) {
+        hide(r.box), r.key.gone();
+        continue;
+      }
+      const Moment &m = list[next++];
+      r.moment = m;
+      const int cw = w / 5, tw = w - rk - cw - 4 * gap, ty = (rh - gap - 2 * line) / 2;
+      place(r.box, 0, y, w, rh - gap);
+      lv_obj_set_style_bg_color(r.box, lv_color_mix(ui::color(theme::INK), ui::card_color(), 16), 0);
+      say(r.what, day_word(*plugin_, m, now) + " " + tessera::clock_text(m.s) + " – " + tessera::clock_text(m.e),
+          Font::BODY, theme::INK);
+      say(r.how, how_line(*plugin_, u, m, now), Font::BODY, theme::MUTED);
+      say(r.cost, plugin_->money(m.cost), Font::BODY, theme::INK);
+      place(r.what, gap, ty, tw, line);
+      place(r.how, gap, ty + line, tw, line);
+      place(r.cost, tw + 2 * gap, (rh - gap - line) / 2, cw, line);
+      if (can_remind(u, m, now)) {
+        r.key.bell(w - rk - gap, (rh - gap - rk) / 2, rk, rk, reminds(u, m));
+        r.key.y += y;  // drawn inside the row, hit on the card
+      } else
+        r.key.gone();
+      y += rh;
+      shown++;
+    }
+  }
 
+  void prices_draw_(Unit &u, uint32_t now, int x, int y, int w, bool wide, int kh, int line, int gap) {
+    const uint32_t day = day_start(now) + view_ * 86400;
     float sum = 0, low = 1e9f, high = -1e9f, value[BARS];
     int known = 0;
     for (int i = 0; i < BARS; i++) {
@@ -688,91 +942,114 @@ class MomentsCard : public tessera::Card {
       sum += value[i], known++;
       low = std::min(low, value[i]), high = std::max(high, value[i]);
     }
-    const float mean = known ? sum / known : 0, current = u.prices.avg(now / Q * Q, 1);
-    std::string head = plugin_->text(plugin_->feed(u.source).failed ? "no_prices" : "loading");
-    if (known && !std::isnan(current))
-      head = tessera::fill(tessera::fill(plugin_->text("now_avg"), "now", cents(*plugin_, current)).c_str(), "avg",
-                           cents(*plugin_, mean));
-    say(top_, head, Font::BODY, theme::MUTED);
-    int y = 0;
-    place(top_, 0, y, width_, line);
+    const float mean = known ? sum / known : 0;
+    const int legend_h = wide ? line + gap : 0, keys_h = wide ? kh + gap : 0;
+    const int ch = height_ - y - 2 * (line + gap) - (line + gap) - legend_h - keys_h;
+    const bool chart = known && ch >= 2 * line;
+    if (!chart) {
+      for (lv_obj_t *o : {head_, stats_, now_, chart_, body_}) hide(o);
+      for (auto *o : hours_) hide(o);
+      for (int i = 0; i < 3; i++) hide(dot_[i]), hide(legend_[i]);
+      tabs_[0].gone(), tabs_[1].gone(), help_.gone();
+      return;
+    }
+
+    say(head_, plugin_->tr(view_ ? "price_tomorrow" : "price_today"), Font::BODY, theme::INK);
+    place(head_, x, y, w * 2 / 5, line);
+    say(stats_,
+        tessera::fill(tessera::fill(tessera::fill(plugin_->tr("stats"), "avg", cents_(mean)).c_str(), "min",
+                                    cents_(low)).c_str(),
+                      "max", cents_(high)),
+        Font::BODY, theme::MUTED);
+    place(stats_, x + w * 2 / 5, y, w - w * 2 / 5, line);
     y += line + gap;
 
-    const int bh = height_ / (small ? 6 : 4), step = std::max(1, width_ / BARS), bw = std::max(1, step - 1);
-    const int left = (width_ - step * BARS) / 2;
-    for (int i = 0; i < BARS; i++) {
-      if (std::isnan(value[i])) {
-        hide(bars_[i]);
-        continue;
+    // Under a finger: that quarter's price. Else what a quarter costs now, against the day's mean.
+    std::string text;
+    theme::Role role = theme::MUTED;
+    const float current = u.prices.avg(now / Q * Q, 1);
+    if (picked_ >= 0 && !std::isnan(value[picked_])) {
+      text = tessera::clock_text(day + picked_ * Q) + " · " + cents_(value[picked_]) + " ct";
+      role = theme::INK;
+    } else if (!std::isnan(current)) {
+      float total = 0;  // now is set against today's mean, whichever day is shown
+      int count = 0;
+      for (int i = 0; i < BARS; i++) {
+        const float v = u.prices.avg(day_start(now) + i * Q, 1);
+        if (!std::isnan(v)) total += v, count++;
       }
-      // From a fifth of the room for the cheapest quarter to all of it for the dearest.
-      const int h = std::max(1, int(bh * (0.2f + 0.8f * (value[i] - low) / std::max(0.001f, high - low))));
-      place(bars_[i], left + i * step, y + bh - h, bw, h);
-      lv_obj_set_style_radius(bars_[i], 0, 0);
-      const uint32_t t = day + i * Q;
-      const lv_color_t c = pick.ok() && t + Q > pick.s && t < washed ? ui::color(theme::MARK_GREEN)
-                                                                     : ui::color(theme::TRACK);
-      lv_obj_set_style_bg_color(bars_[i], t + Q <= now ? lv_color_mix(c, ui::card_color(), 110) : c, 0);
+      const int pct = count && total > 0 ? std::lround((current * count / total - 1) * 100) : 0;
+      text = tessera::fill(plugin_->tr("now_is"), "now", cents_(current)) + " · " +
+             tessera::format(plugin_->tr(pct >= 0 ? "above" : "below"), std::abs(pct));
+      role = pct > 8 ? theme::BAUHAUS_RED : pct < -8 ? theme::MARK_GREEN : theme::MUTED;
     }
-    y += bh;
-    static const char *const HOURS[] = {"00", "06", "12", "18"};
-    for (int i = 0; i < 4; i++) {
-      if (small) {
-        hide(hours_[i]);
-        continue;
-      }
-      say(hours_[i], HOURS[i], Font::BODY, theme::MUTED);
-      place(hours_[i], left + i * 24 * step, y, 24 * step, line);
-    }
-    y += small ? gap : line + gap;
-    for (int i = 0; i < 2; i++)
-      tabs_[i].show(i * (width_ / 2 + gap / 2), y, width_ / 2 - gap / 2, kh, plugin_->text(i ? "tomorrow" : "today"),
-                    view_ == i);
-    y += kh + gap;
+    say(now_, text, Font::BODY, role);
+    place(now_, x, y, w, line);
+    y += line + gap;
 
-    if (small)
-      std::stable_sort(list.begin(), list.end(), [](const Moment &a, const Moment &b) { return a.cost < b.cost; });
-    const int rh = std::max(2 * line, rk) + 2 * gap, bottom = small ? height_ + gap : height_ - kh;
-    for (int i = 0; i < ROWS; i++) {
-      Row &r = rows_[i];
-      if (i >= (int) list.size() || y + rh > bottom) {
-        hide(r.box), hide(r.what), hide(r.how), hide(r.cost), r.key.gone();
+    const int step = std::max(1, w / BARS), bw = std::max(1, step - 1), cw = step * BARS;
+    const int left = x + (w - cw) / 2;
+    if (explain_) {
+      hide(chart_);
+      for (auto *o : hours_) hide(o);
+      ui::set_text(body_, plugin_->tr("help_body"));
+      lv_obj_remove_flag(body_, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_pos(body_, x, y), lv_obj_set_size(body_, w, ch + line);
+    } else {
+      hide(body_);
+      place(chart_, left, y, cw, ch);
+      const uint32_t washed = u.best.s + static_cast<uint32_t>(u.cfg.wash_hours * 3600);
+      for (int i = 0; i < BARS; i++) {
+        const uint32_t t = day + i * Q;
+        const bool current_q = now >= t && now < t + Q, marked = current_q || i == picked_;
+        if (std::isnan(value[i])) {
+          hide(bars_[i]);
+          continue;
+        }
+        const int h = marked ? ch : std::max(1, int(ch * (0.2f + 0.8f * (value[i] - low) / std::max(0.001f, high - low))));
+        place(bars_[i], i * step, ch - h, marked ? std::max(1, bw / 2) : bw, h);
+        lv_obj_set_style_radius(bars_[i], ui::px(2), 0);
+        const theme::Role c = marked                                            ? theme::INK
+                              : u.best.ok() && t + Q > u.best.s && t < washed   ? theme::ACCENT
+                              : value[i] < mean * 0.92f                         ? theme::MARK_GREEN
+                              : value[i] > mean * 1.08f                         ? theme::BAUHAUS_RED
+                                                                                : theme::MARK_AMBER;
+        lv_obj_set_style_bg_color(bars_[i], ui::color(c), 0);
+      }
+      hour_row(hours_, left, y + ch, cw, 0, line);
+    }
+    y += ch + line + gap;
+
+    static const char *const KEYS[] = {"cheap", "expensive", "wash_moment"};
+    static const theme::Role ROLES[] = {theme::MARK_GREEN, theme::BAUHAUS_RED, theme::ACCENT};
+    for (int i = 0; i < 3; i++) {
+      if (!wide) {
+        hide(dot_[i]), hide(legend_[i]);
         continue;
       }
-      const Moment &m = list[i];
-      r.moment = m;
-      const bool best = u.best.ok() && m.s == u.best.s && m.night == u.best.night;
-      const int cw = width_ / 5, tw = width_ - rk - cw - 4 * gap, ty = (rh - gap - 2 * line) / 2;
-      place(r.box, 0, y, width_, rh - gap);
-      lv_obj_set_style_bg_color(
-          r.box, lv_color_mix(ui::color(best ? theme::MARK_GREEN : theme::INK), ui::card_color(), best ? 60 : 16), 0);
-      say(r.what,
-          day_word(*plugin_, m, now) + " " + tessera::clock_text(m.s) + " - " +
-              tessera::clock_text(m.e),
-          Font::BODY, theme::INK);
-      say(r.how, how_line(*plugin_, u, m, now), Font::BODY, theme::MUTED);
-      say(r.cost, plugin_->money(m.cost), Font::BODY, theme::INK);
-      place(r.what, gap, ty, tw, line);
-      place(r.how, gap, ty + line, tw, line);
-      place(r.cost, tw + 2 * gap, (rh - gap - line) / 2, cw, line);
-      const uint32_t dry = u.cfg.dry_q() ? m.ds : 0;
-      if ((!m.night && m.s > now + 600) || dry > now + 60) {
-        r.key.bell(width_ - rk - gap, (rh - gap - rk) / 2, rk, rk, reminds(u, m));
-        r.key.y += y;  // drawn inside the row, hit on the card
-      } else
-        r.key.gone();
-      y += rh;
+      const int lx = x + i * w / 3, d = line / 2;
+      place(dot_[i], lx, y + (line - d) / 2, d, d);
+      fill(dot_[i], ROLES[i]);
+      say(legend_[i], plugin_->tr(KEYS[i]), Font::BODY, theme::MUTED);
+      place(legend_[i], lx + d + gap, y, w / 3 - d - gap, line);
     }
-    if (small)
-      started_.gone();
-    else
-      started_.show(0, height_ - kh, width_, kh, plugin_->text("started"), false);
+    y += legend_h;
+    if (!wide) {
+      tabs_[0].gone(), tabs_[1].gone(), help_.gone();
+      return;
+    }
+    const int tw = (w - 2 * gap) / 4;
+    for (int i = 0; i < 2; i++)
+      tabs_[i].show(x + i * (tw + gap), y, tw, kh, plugin_->tr(i ? "tomorrow" : "today"), view_ == i);
+    help_.show(x + 2 * (tw + gap), y, w - 2 * (tw + gap), kh, plugin_->tr("help"), explain_);
   }
 
   Wasmoment *plugin_;
-  int width_ = 0, height_ = 0, tile_ = -1, view_ = 0;
-  lv_obj_t *top_{}, *bars_[BARS]{}, *hours_[4]{};
-  Key tabs_[2], started_;
+  int width_ = 0, height_ = 0, tile_ = -1, view_ = 0, picked_ = -1;
+  bool explain_ = false;
+  lv_obj_t *hero_{}, *title_{}, *when_{}, *how_{}, *span_{}, *cost_{}, *saved_{};
+  lv_obj_t *head_{}, *stats_{}, *now_{}, *chart_{}, *body_{}, *bars_[BARS]{}, *hours_[HOURS]{}, *dot_[3]{}, *legend_[3]{};
+  Key remind_, started_, tabs_[2], help_;
   Row rows_[ROWS];
 };
 

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "esphome/core/component.h"
+#include "esphome/components/select/select.h"
 #include "esphome/components/smart_display/plugin_api.h"
 #include "plan.h"
 
@@ -61,6 +62,12 @@ class Wasmoment : public Component, public tessera::Plugin {
   void on_interval(uint32_t now_ms) override;
   void on_message(JsonObjectConst message) override;
 
+  void set_language(select::Select *s) { language_ = s; }
+  void set_look(select::Select *s) { look_ = s; }
+  // A text in the language of the Language setting; "Screen" follows the screen's own.
+  const char *tr(const char *key) const;
+  bool timeline() const { return index_(look_) == 1; }
+
   Unit &unit(int tile) { return units_[tile]; }
   Feed &feed(int source) { return feeds_[source == 2 ? 1 : 0]; }
   void price(Unit &u);
@@ -71,6 +78,12 @@ class Wasmoment : public Component, public tessera::Plugin {
   std::string money(float euro) const;
 
  private:
+  static size_t index_(const select::Select *s) {
+    if (s == nullptr) return 0;
+    const auto i = s->active_index();
+    return i.has_value() ? *i : 0;
+  }
+  select::Select *language_{}, *look_{};
   void fetch_(int source, uint32_t now, int day);
   void popup_(const char *title, const char *body);
   std::map<int, Unit> units_;

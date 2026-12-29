@@ -1,3 +1,11 @@
+## 0.3.0
+
+- The tile shows the machines and the best moment in a box with a reminder key; the price timeline is a setting.
+- A Language setting: the screen's own, English, Dutch or German.
+- The hours are written under the price graphs.
+- A new full screen: the best moment with its buttons, the other moments, and the day's prices in colour. Drag over the graph to read a price.
+- The delay reads "set ready in".
+
 ## 0.2.0
 
 - New look: a large start time, the next 24 hours of prices with the wash in green, and a bell for the reminder.
