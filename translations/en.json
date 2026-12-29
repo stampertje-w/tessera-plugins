@@ -1,0 +1,28 @@
+{
+  "screen": {
+    "washer": "Washer", "dryer": "Dryer", "off": "Off", "standby": "Standby", "running": "Running", "done": "Done",
+    "unknown": "Unknown", "left": "{h} left", "today": "Today", "tomorrow": "Tomorrow", "night": "Night wash",
+    "set_delay": "ready in {n} h", "start_now": "start now", "dryer_at": "dryer {t}", "cheaper": "{p} cheaper than now",
+    "remind": "Remind me", "reminding": "Reminder {t} · cancel", "started": "Washing now", "decimal": ".",
+    "no_prices": "No prices", "loading": "Loading prices", "choose": "Choose the washer in the editor",
+    "now_avg": "now {now} · avg {avg} ct", "ok": "OK", "cancel": "Cancel",
+    "pop_wash": "Time to wash", "pop_wash_body": "The cheapest moment starts in 10 minutes.",
+    "pop_dry": "Time for the dryer", "pop_dry_body": "This is the cheapest moment.",
+    "pop_done": "Washing is done", "pop_done_body": "Move it to the dryer."
+  },
+  "app": {
+    "name": "Wasmoment", "summary": "Washer and dryer at a glance, and the cheapest moment to wash.",
+    "tile_name": "Wash moment", "tile_example": "Night wash 02:30", "card_name": "Wash moments",
+    "washer_status": "Washer: status entity", "washer_power": "Washer: power sensor",
+    "dryer_status": "Dryer: status entity", "dryer_power": "Dryer: power sensor", "running_w": "Running above",
+    "prices": "Price source", "prices_none": "None", "prices_tibber": "Tibber", "prices_nordpool": "Nord Pool",
+    "nordpool_entry": "Nord Pool config entry id", "nordpool_entry_hint": "Only for Nord Pool.",
+    "markup": "Markup per kWh", "vat": "VAT on top",
+    "wash_hours": "Wash takes", "wash_kwh": "Wash uses", "dry_hours": "Drying takes", "dry_kwh": "Drying uses",
+    "wash_hours_from": "Wash duration from entity", "dry_hours_from": "Drying duration from entity",
+    "day_from": "Wash by day from (hour)", "day_to": "Until (hour)", "night": "Allow a night wash",
+    "max_wait": "Laundry may wait for the dryer",
+    "timer_start": "Timer for the wash reminder", "timer_dry": "Timer for the dryer reminder",
+    "done_popup": "Message when washing is done"
+  }
+}

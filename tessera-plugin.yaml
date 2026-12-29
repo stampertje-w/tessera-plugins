@@ -1,0 +1,72 @@
+# Wasmoment: washer and dryer on one tile, and the cheapest moment to wash. Every word is in translations/.
+id: wasmoment
+version: 0.1.0
+api: "0.31"
+icon: washing-machine
+maintainer: stampertje-w
+license: AGPL-3.0-or-later
+stage: beta
+topics: [home, energy]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 40
+
+permissions:
+  home_assistant_actions: [timer.start, timer.cancel]
+  ha_commands:
+    - call_service:tibber.get_prices
+    - call_service:nordpool.get_prices_for_date
+
+answers:
+  - command: call_service:tibber.get_prices
+    fields:
+      prices: { path: "prices[:1][*].price", as: numbers }
+      start: { path: "prices[:1][0].start_time", as: epoch }
+      next: { path: "prices[:1][1].start_time", as: epoch }
+  - command: call_service:nordpool.get_prices_for_date
+    fields:
+      prices: { path: "[:1][*].price", as: numbers }
+      start: { path: "[:1][0].start", as: epoch }
+      next: { path: "[:1][1].start", as: epoch }
+
+tiles:
+  - id: wash
+    name: tile_name
+    icon: washing-machine
+    sizes: { min: 1x1, max: 5x5 }
+    memory: 8000
+    example: tile_example
+    options:
+      - { id: washer_status, kind: entity, domains: [input_select, sensor, select, binary_sensor], label: washer_status }
+      - { id: washer_power, kind: entity, domains: [sensor], label: washer_power }
+      - { id: dryer_status, kind: entity, domains: [input_select, sensor, select, binary_sensor], label: dryer_status }
+      - { id: dryer_power, kind: entity, domains: [sensor], label: dryer_power }
+      - { id: running_w, kind: number, min: 2, max: 500, step: 1, unit: W, default: 15, label: running_w }
+      - id: prices
+        kind: choice
+        default: none
+        label: prices
+        choices:
+          - { value: none, label: prices_none }
+          - { value: tibber, label: prices_tibber }
+          - { value: nordpool, label: prices_nordpool }
+      - { id: nordpool_entry, kind: text, label: nordpool_entry, hint: nordpool_entry_hint }
+      - { id: markup, kind: number, min: 0, max: 100, step: 0.1, unit: ct, default: 0, label: markup }
+      - { id: vat, kind: number, min: 0, max: 30, step: 1, unit: "%", default: 0, label: vat }
+      - { id: wash_hours, kind: number, min: 0.25, max: 6, step: 0.25, unit: h, default: 1.5, label: wash_hours }
+      - { id: wash_kwh, kind: number, min: 0.1, max: 10, step: 0.1, unit: kWh, default: 1, label: wash_kwh }
+      - { id: dry_hours, kind: number, min: 0, max: 6, step: 0.25, unit: h, default: 1.5, label: dry_hours }
+      - { id: dry_kwh, kind: number, min: 0, max: 10, step: 0.1, unit: kWh, default: 1.5, label: dry_kwh }
+      - { id: wash_hours_from, kind: entity, domains: [input_number, number, sensor], label: wash_hours_from }
+      - { id: dry_hours_from, kind: entity, domains: [input_number, number, sensor], label: dry_hours_from }
+      - { id: day_from, kind: number, min: 0, max: 23, step: 1, default: 7, label: day_from }
+      - { id: day_to, kind: number, min: 1, max: 24, step: 1, default: 23, label: day_to }
+      - { id: night, kind: toggle, default: true, label: night }
+      - { id: max_wait, kind: number, min: 0, max: 12, step: 0.25, unit: h, default: 3, label: max_wait }
+      - { id: timer_start, kind: entity, domains: [timer], label: timer_start }
+      - { id: timer_dry, kind: entity, domains: [timer], label: timer_dry }
+      - { id: done_popup, kind: toggle, default: true, label: done_popup }
+
+cards:
+  - { id: moments, name: card_name, wide: true }

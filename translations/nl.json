@@ -1,0 +1,28 @@
+{
+  "screen": {
+    "washer": "Wasmachine", "dryer": "Droger", "off": "Uit", "standby": "Stand-by", "running": "Draait", "done": "Klaar",
+    "unknown": "Onbekend", "left": "{h} te gaan", "today": "Vandaag", "tomorrow": "Morgen", "night": "Nachtwas",
+    "set_delay": "klaar over {n} u", "start_now": "nu starten", "dryer_at": "droger {t}", "cheaper": "{p} goedkoper dan nu",
+    "remind": "Herinner me", "reminding": "Herinnering {t} · annuleer", "started": "Was nu gestart", "decimal": ",",
+    "no_prices": "Geen prijzen", "loading": "Prijzen laden", "choose": "Kies de wasmachine in de editor",
+    "now_avg": "nu {now} · gem {avg} ct", "ok": "OK", "cancel": "Annuleer",
+    "pop_wash": "Zo wassen", "pop_wash_body": "Over 10 minuten begint het goedkoopste moment.",
+    "pop_dry": "Tijd voor de droger", "pop_dry_body": "Nu is het goedkoopste moment.",
+    "pop_done": "Was klaar", "pop_done_body": "Zet de was in de droger."
+  },
+  "app": {
+    "name": "Wasmoment", "summary": "Wasmachine en droger in één blik, en het goedkoopste moment om te wassen.",
+    "tile_name": "Wasmoment", "tile_example": "Nachtwas 02:30", "card_name": "Wasmomenten",
+    "washer_status": "Wasmachine: statusentiteit", "washer_power": "Wasmachine: vermogenssensor",
+    "dryer_status": "Droger: statusentiteit", "dryer_power": "Droger: vermogenssensor", "running_w": "Draait boven",
+    "prices": "Prijsbron", "prices_none": "Geen", "prices_tibber": "Tibber", "prices_nordpool": "Nord Pool",
+    "nordpool_entry": "Nord Pool config-entry-id", "nordpool_entry_hint": "Alleen voor Nord Pool.",
+    "markup": "Opslag per kWh", "vat": "Btw erbovenop",
+    "wash_hours": "Was duurt", "wash_kwh": "Was verbruikt", "dry_hours": "Drogen duurt", "dry_kwh": "Drogen verbruikt",
+    "wash_hours_from": "Wasduur uit entiteit", "dry_hours_from": "Droogduur uit entiteit",
+    "day_from": "Overdag wassen vanaf (uur)", "day_to": "Tot (uur)", "night": "Nachtwas toestaan",
+    "max_wait": "Was mag wachten op de droger",
+    "timer_start": "Timer voor de was-herinnering", "timer_dry": "Timer voor de droger-herinnering",
+    "done_popup": "Melding als de was klaar is"
+  }
+}
