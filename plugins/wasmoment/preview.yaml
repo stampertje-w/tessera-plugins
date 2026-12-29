@@ -8,6 +8,8 @@ tiles:
       dryer_power: sensor.dryer_power
       prices: tibber
       dry_hours: 2
+      wash_kwh_from: input_number.wash_kwh
+      dry_kwh_from: input_number.dry_kwh
   - { tile: wash, size: 2x1, options: *options }
   - { tile: wash, size: 3x3, options: *options }
 states:
@@ -15,6 +17,8 @@ states:
   sensor.washer_power: { state: "0" }
   input_select.dryer: { state: Stand-by }
   sensor.dryer_power: { state: "2" }
+  input_number.wash_kwh: { state: "0.86" }
+  input_number.dry_kwh: { state: "0.73" }
 commands:
   "call_service:tibber.get_prices":
     prices:

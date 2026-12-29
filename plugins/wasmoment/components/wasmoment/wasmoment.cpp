@@ -316,8 +316,10 @@ class WashTile : public tessera::Tile {
   void create(const tessera::TileContext &c) override {
     width_ = c.width, height_ = c.height, narrow_ = c.columns < 2, tile_ = c.tile;
     Unit &u = plugin_->unit(tile_);
-    u.cfg.wash_kwh = c.options["wash_kwh"] | 1.0f;
-    u.cfg.dry_kwh = c.options["dry_kwh"] | 1.5f;
+    u.wash_kwh_set = c.options["wash_kwh"] | 1.0f;
+    u.dry_kwh_set = c.options["dry_kwh"] | 1.5f;
+    u.cfg.wash_kwh = u.wash_kwh_set;
+    u.cfg.dry_kwh = u.dry_kwh_set;
     u.cfg.max_wait = c.options["max_wait"] | 3.0f;
     u.wash_hours_set = c.options["wash_hours"] | 1.5f;
     u.dry_hours_set = c.options["dry_hours"] | 1.5f;
@@ -360,6 +362,8 @@ class WashTile : public tessera::Tile {
     read_(u, u.dryer, e["dryer_status"], e["dryer_power"], now);
     u.cfg.wash_hours = measured_(e["wash_hours_from"], u.wash_hours_set);
     u.cfg.dry_hours = u.dryer.present ? measured_(e["dry_hours_from"], u.dry_hours_set) : 0;
+    u.cfg.wash_kwh = measured_(e["wash_kwh_from"], u.wash_kwh_set);
+    u.cfg.dry_kwh = measured_(e["dry_kwh_from"], u.dry_kwh_set);
 
     if (before == State::RUNNING && u.washer.state == State::DONE && u.done_popup) done_ = true;
     if (u.washer.state == State::RUNNING && before != State::RUNNING) {

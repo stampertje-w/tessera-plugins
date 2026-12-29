@@ -1,6 +1,6 @@
 # Wasmoment: washer and dryer on one tile, and the cheapest moment to wash. Every word is in translations/.
 id: wasmoment
-version: 0.1.0
+version: 0.1.1
 api: "0.31"
 icon: washing-machine
 maintainer: stampertje-w
@@ -60,6 +60,8 @@ tiles:
       - { id: dry_kwh, kind: number, min: 0, max: 10, step: 0.1, unit: kWh, default: 1.5, label: dry_kwh }
       - { id: wash_hours_from, kind: entity, domains: [input_number, number, sensor], label: wash_hours_from }
       - { id: dry_hours_from, kind: entity, domains: [input_number, number, sensor], label: dry_hours_from }
+      - { id: wash_kwh_from, kind: entity, domains: [input_number, number, sensor], label: wash_kwh_from }
+      - { id: dry_kwh_from, kind: entity, domains: [input_number, number, sensor], label: dry_kwh_from }
       - { id: day_from, kind: number, min: 0, max: 23, step: 1, default: 7, label: day_from }
       - { id: day_to, kind: number, min: 1, max: 24, step: 1, default: 23, label: day_to }
       - { id: night, kind: toggle, default: true, label: night }

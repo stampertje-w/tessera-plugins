@@ -20,6 +20,7 @@
     "markup": "Markup per kWh", "vat": "VAT on top",
     "wash_hours": "Wash takes", "wash_kwh": "Wash uses", "dry_hours": "Drying takes", "dry_kwh": "Drying uses",
     "wash_hours_from": "Wash duration from entity", "dry_hours_from": "Drying duration from entity",
+    "wash_kwh_from": "Wash energy from entity", "dry_kwh_from": "Drying energy from entity",
     "day_from": "Wash by day from (hour)", "day_to": "Until (hour)", "night": "Allow a night wash",
     "max_wait": "Laundry may wait for the dryer",
     "timer_start": "Timer for the wash reminder", "timer_dry": "Timer for the dryer reminder",

@@ -20,6 +20,7 @@
     "markup": "Opslag per kWh", "vat": "Btw erbovenop",
     "wash_hours": "Was duurt", "wash_kwh": "Was verbruikt", "dry_hours": "Drogen duurt", "dry_kwh": "Drogen verbruikt",
     "wash_hours_from": "Wasduur uit entiteit", "dry_hours_from": "Droogduur uit entiteit",
+    "wash_kwh_from": "Wasverbruik uit entiteit", "dry_kwh_from": "Droogverbruik uit entiteit",
     "day_from": "Overdag wassen vanaf (uur)", "day_to": "Tot (uur)", "night": "Nachtwas toestaan",
     "max_wait": "Was mag wachten op de droger",
     "timer_start": "Timer voor de was-herinnering", "timer_dry": "Timer voor de droger-herinnering",

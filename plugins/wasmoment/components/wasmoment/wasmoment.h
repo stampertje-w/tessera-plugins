@@ -28,7 +28,7 @@ struct Machine {
 // What one tile knows. The plugin keeps it, so reminders run while the tile is off the glass.
 struct Unit {
   Config cfg;
-  float wash_hours_set = 1.5f, dry_hours_set = 1.5f;
+  float wash_hours_set = 1.5f, dry_hours_set = 1.5f, wash_kwh_set = 1.0f, dry_kwh_set = 1.5f;
   int day_from = 7, day_to = 23;
   bool night = true, done_popup = true;
   int source = 0;  // 0 none, 1 Tibber, 2 Nord Pool
