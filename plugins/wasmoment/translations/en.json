@@ -1,12 +1,11 @@
 {
   "screen": {
-    "washer": "Washer", "dryer": "Dryer", "off": "Off", "standby": "Standby", "running": "Running", "done": "Done",
+    "best": "Best moment", "washer": "Washer", "dryer": "Dryer", "off": "Off", "standby": "Standby", "running": "Running", "done": "Done",
     "unknown": "Unknown", "left": "{h} left", "today": "Today", "tomorrow": "Tomorrow", "night": "Night wash",
     "set_delay": "ready in {n} h", "start_now": "start now", "dryer_at": "dryer {t}", "cheaper": "{p} cheaper than now",
-    "remind": "Remind me", "reminding": "Reminder {t} · cancel", "started": "Washing now", "decimal": ".",
+    "reminding": "Reminder {t} · cancel", "started": "Washing now", "decimal": ".",
     "no_prices": "No prices", "loading": "Loading prices", "choose": "Choose the washer in the editor",
-    "now_avg": "now {now} · avg {avg} ct", "ok": "OK", "cancel": "Cancel",
-    "pop_wash": "Time to wash", "pop_wash_body": "The cheapest moment starts in 10 minutes.",
+    "now_avg": "now {now} · avg {avg} ct", "ok": "OK", "pop_wash": "Time to wash", "pop_wash_body": "The cheapest moment starts in 10 minutes.",
     "pop_dry": "Time for the dryer", "pop_dry_body": "This is the cheapest moment.",
     "pop_done": "Washing is done", "pop_done_body": "Move it to the dryer."
   },

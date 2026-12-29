@@ -1,12 +1,11 @@
 {
   "screen": {
-    "washer": "Wasmachine", "dryer": "Droger", "off": "Uit", "standby": "Stand-by", "running": "Draait", "done": "Klaar",
+    "best": "Beste moment", "washer": "Wasmachine", "dryer": "Droger", "off": "Uit", "standby": "Stand-by", "running": "Draait", "done": "Klaar",
     "unknown": "Onbekend", "left": "{h} te gaan", "today": "Vandaag", "tomorrow": "Morgen", "night": "Nachtwas",
     "set_delay": "klaar over {n} u", "start_now": "nu starten", "dryer_at": "droger {t}", "cheaper": "{p} goedkoper dan nu",
-    "remind": "Herinner me", "reminding": "Herinnering {t} · annuleer", "started": "Was nu gestart", "decimal": ",",
+    "reminding": "Herinnering {t} · annuleer", "started": "Was nu gestart", "decimal": ",",
     "no_prices": "Geen prijzen", "loading": "Prijzen laden", "choose": "Kies de wasmachine in de editor",
-    "now_avg": "nu {now} · gem {avg} ct", "ok": "OK", "cancel": "Annuleer",
-    "pop_wash": "Zo wassen", "pop_wash_body": "Over 10 minuten begint het goedkoopste moment.",
+    "now_avg": "nu {now} · gem {avg} ct", "ok": "OK", "pop_wash": "Zo wassen", "pop_wash_body": "Over 10 minuten begint het goedkoopste moment.",
     "pop_dry": "Tijd voor de droger", "pop_dry_body": "Nu is het goedkoopste moment.",
     "pop_done": "Was klaar", "pop_done_body": "Zet de was in de droger."
   },
