@@ -1,0 +1,44 @@
+# Electric boiler optimizer: shows a boiler that Home Assistant heats on the cheapest quarters, and what that saves.
+# Every word is in translations/.
+id: electric_boiler_optimizer
+version: 0.4.0
+api: "0.31"
+icon: water-boiler
+maintainer: stampertje-w
+license: AGPL-3.0-or-later
+stage: beta
+topics: [energy, home]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 45
+
+permissions:
+  read_entities: ["{boiler_switch}", "{boiler_power}", "{boiler_energy}", "input_boolean.boiler_boost", "input_boolean.boiler_vakantie", "input_text.boiler_volgende_run", "input_text.boiler_laatste_run", "input_text.boiler_doorstoken_gepland", "sensor.boiler_vulgraad", "sensor.boiler_douchminuten_over", "input_number.boiler_dagtarief", "input_number.boiler_nachttarief", "input_datetime.boiler_dag_vanaf", "input_datetime.boiler_nacht_vanaf", "sensor.boiler_kosten_slim", "sensor.boiler_kosten_zonder_sturing", "sensor.boiler_kosten_vast_contract"]
+  ha_commands:
+    - recorder/statistics_during_period
+
+answers:
+  - command: recorder/statistics_during_period
+    fields:
+      start: { path: "[:1][*].start", as: numbers }
+      change: { path: "[:1][*].change", as: numbers }
+
+inputs:
+  - { id: boiler_switch, kind: entity, domains: [switch], scope: screen, label: input_switch, hint: input_switch_hint }
+  - { id: boiler_power, kind: entity, domains: [sensor], scope: screen, label: input_power, hint: input_power_hint }
+  - { id: boiler_energy, kind: entity, domains: [sensor], scope: screen, label: input_energy, hint: input_energy_hint }
+
+tiles:
+  - id: boiler
+    name: tile_name
+    icon: water-boiler
+    sizes: { min: 1x1, max: 5x5 }
+    memory: 5000
+    example: tile_example
+
+settings:
+  - { key: boiler_language, label: setting_language }
+
+cards:
+  - { id: boiler, name: card_name, wide: true }

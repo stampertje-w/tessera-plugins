@@ -1,0 +1,96 @@
+# Example data for tools/preview.py: a plug that is heating, what Home Assistant says about it, and 40 days of history.
+tiles:
+  - { tile: boiler, size: 1x1 }
+  - { tile: boiler, size: 2x2 }
+  - { tile: boiler, size: 3x3 }
+states:
+  switch.boiler: { state: "on" }
+  sensor.boiler_power: { state: "1950" }
+  input_boolean.boiler_boost: { state: "off" }
+  input_boolean.boiler_vakantie: { state: "off" }
+  input_text.boiler_volgende_run: { state: "02:00 – 03:30" }
+  input_text.boiler_laatste_run: { state: "01-03 02:00 – 03:00 · 1u 00m" }
+  input_text.boiler_doorstoken_gepland: { state: "Gepland: zondag 03:00 – 06:00" }
+  sensor.boiler_vulgraad: { state: "60" }
+  sensor.boiler_douchminuten_over: { state: "20" }
+  input_number.boiler_dagtarief: { state: "0.28" }
+  input_number.boiler_nachttarief: { state: "0.25" }
+  input_datetime.boiler_dag_vanaf: { state: "07:00:00" }
+  input_datetime.boiler_nacht_vanaf: { state: "23:00:00" }
+  sensor.boiler_kosten_slim: { state: "10" }
+  sensor.boiler_kosten_zonder_sturing: { state: "12" }
+  sensor.boiler_kosten_vast_contract: { state: "15" }
+  sensor.boiler_energy: { state: "100" }
+commands:
+  "recorder/statistics_during_period":
+    sensor.example:
+      - { start: "{epoch-1260m}", change: 0.170 }
+      - { start: "{epoch-1255m}", change: 0.170 }
+      - { start: "{epoch-1250m}", change: 0.170 }
+      - { start: "{epoch-1245m}", change: 0.170 }
+      - { start: "{epoch-1240m}", change: 0.170 }
+      - { start: "{epoch-1235m}", change: 0.170 }
+      - { start: "{epoch-1230m}", change: 0.170 }
+      - { start: "{epoch-1225m}", change: 0.170 }
+      - { start: "{epoch-1220m}", change: 0.170 }
+      - { start: "{epoch-1215m}", change: 0.170 }
+      - { start: "{epoch-1210m}", change: 0.170 }
+      - { start: "{epoch-1205m}", change: 0.170 }
+      - { start: "{epoch-1200m}", change: 0.170 }
+      - { start: "{epoch-1195m}", change: 0.170 }
+      - { start: "{epoch-1190m}", change: 0.170 }
+      - { start: "{epoch-540m}", change: 0.170 }
+      - { start: "{epoch-535m}", change: 0.170 }
+      - { start: "{epoch-530m}", change: 0.170 }
+      - { start: "{epoch-525m}", change: 0.170 }
+      - { start: "{epoch-520m}", change: 0.170 }
+      - { start: "{epoch-515m}", change: 0.170 }
+      - { start: "{epoch-510m}", change: 0.170 }
+      - { start: "{epoch-505m}", change: 0.170 }
+      - { start: "{epoch-500m}", change: 0.170 }
+      - { start: "{epoch-120m}", change: 0.170 }
+      - { start: "{epoch-115m}", change: 0.170 }
+      - { start: "{epoch-110m}", change: 0.170 }
+      - { start: "{epoch-105m}", change: 0.170 }
+      - { start: "{epoch-100m}", change: 0.170 }
+      - { start: "{epoch-95m}", change: 0.170 }
+      - { start: "{epoch-936h}", change: 0.470 }
+      - { start: "{epoch-912h}", change: 0.660 }
+      - { start: "{epoch-888h}", change: 0.380 }
+      - { start: "{epoch-864h}", change: 0.510 }
+      - { start: "{epoch-840h}", change: 0.420 }
+      - { start: "{epoch-816h}", change: 0.400 }
+      - { start: "{epoch-792h}", change: 0.550 }
+      - { start: "{epoch-768h}", change: 0.470 }
+      - { start: "{epoch-744h}", change: 0.660 }
+      - { start: "{epoch-720h}", change: 0.380 }
+      - { start: "{epoch-696h}", change: 0.510 }
+      - { start: "{epoch-672h}", change: 0.420 }
+      - { start: "{epoch-648h}", change: 0.400 }
+      - { start: "{epoch-624h}", change: 0.550 }
+      - { start: "{epoch-600h}", change: 0.470 }
+      - { start: "{epoch-576h}", change: 0.660 }
+      - { start: "{epoch-552h}", change: 0.380 }
+      - { start: "{epoch-528h}", change: 0.510 }
+      - { start: "{epoch-504h}", change: 0.420 }
+      - { start: "{epoch-480h}", change: 0.400 }
+      - { start: "{epoch-456h}", change: 0.550 }
+      - { start: "{epoch-432h}", change: 0.470 }
+      - { start: "{epoch-408h}", change: 0.660 }
+      - { start: "{epoch-384h}", change: 0.380 }
+      - { start: "{epoch-360h}", change: 0.510 }
+      - { start: "{epoch-336h}", change: 0.420 }
+      - { start: "{epoch-312h}", change: 0.400 }
+      - { start: "{epoch-288h}", change: 0.550 }
+      - { start: "{epoch-264h}", change: 0.470 }
+      - { start: "{epoch-240h}", change: 0.660 }
+      - { start: "{epoch-216h}", change: 0.380 }
+      - { start: "{epoch-192h}", change: 0.510 }
+      - { start: "{epoch-168h}", change: 0.420 }
+      - { start: "{epoch-144h}", change: 0.400 }
+      - { start: "{epoch-120h}", change: 0.550 }
+      - { start: "{epoch-96h}", change: 0.470 }
+      - { start: "{epoch-72h}", change: 0.660 }
+      - { start: "{epoch-48h}", change: 0.380 }
+      - { start: "{epoch-24h}", change: 0.510 }
+      - { start: "{epoch-0h}", change: 0.420 }

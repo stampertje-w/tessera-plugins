@@ -1,0 +1,91 @@
+# Electric boiler optimizer: what the boiler costs, next to what it would have cost without control and on a fixed
+# contract. Put this file in /config/packages/. It only reads and counts; it switches nothing.
+# CHANGE the two lines marked <- to your own sensors. Then set the fixed tariffs and times under Helpers.
+
+input_number:
+  boiler_dagtarief: {name: Boiler dagtarief, min: 0, max: 2, step: 0.001, unit_of_measurement: "EUR/kWh", mode: box}
+  boiler_nachttarief: {name: Boiler nachttarief, min: 0, max: 2, step: 0.001, unit_of_measurement: "EUR/kWh", mode: box}
+
+input_datetime:
+  boiler_dag_vanaf: {name: Boiler dagtarief vanaf, has_date: false, has_time: true}
+  boiler_nacht_vanaf: {name: Boiler nachttarief vanaf, has_date: false, has_time: true}
+
+input_boolean:
+  boiler_weekend_nacht: {name: Boiler weekend nachttarief}
+
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: /5
+        seconds: 30
+    sensor:
+      # The running tally. "Without control" spreads each day's kWh the way a boiler on its thermostat alone uses
+      # them, at that day's dynamic prices. The share per quarter of the day below is an assumed pattern (standby
+      # at night, showers in the morning and evening): change it to your own household's if you know it.
+      - name: Boiler kostenstand
+        unique_id: ebo_kostenstand
+        state: "{{ now().isoformat(timespec='seconds') }}"
+        attributes:
+          d: >
+            {% set energie = states('sensor.boiler_energy') %}{# <- your kWh counter #}
+            {% set prijs = states('sensor.electricity_price') %}{# <- your current price, EUR per kWh #}
+            {% set profiel = {8: 0.25, 28: 0.5, 29: 0.5, 30: 0.5, 31: 0.5, 32: 0.5, 50: 0.25, 76: 0.5, 77: 0.5,
+                              78: 0.5, 88: 0.25} %}
+            {% set o = this.attributes.d if this is defined and this.attributes.d is defined else {} %}
+            {% set nu = now() %}
+            {% set dag = nu.date() | string %}
+            {% set p = prijs | float if prijs | is_number else o.get('p') %}
+            {% set e = energie | float if energie | is_number else o.get('e') %}
+            {% set erbij = e - o.get('e') if e is not none and o.get('e') is not none and e > o.get('e') else 0 %}
+            {% set oud_p = o.get('p') if o.get('p') is not none else p | default(0, true) %}
+            {% set slim = o.get('slim', 0) + erbij * oud_p %}
+            {% set kwh = o.get('kwh', 0) + erbij %}
+            {% set w = o.get('w', 0) %}{% set wp = o.get('wp', 0) %}{% set wf = o.get('wf', 0) %}
+            {% set geen = o.get('geen', 0) %}{% set vast = o.get('vast', 0) %}
+            {% if o.get('dag', dag) != dag %}
+              {% if w > 0 %}
+                {% set geen = geen + kwh * wp / w %}{% set vast = vast + kwh * wf / w %}
+              {% endif %}
+              {% set kwh = 0 %}{% set w = 0 %}{% set wp = 0 %}{% set wf = 0 %}
+            {% endif %}
+            {% set aandeel = profiel.get(nu.hour * 4 + nu.minute // 15, 0) %}
+            {% if aandeel and p is not none %}
+              {% set t = nu.strftime('%H:%M:%S') %}
+              {% set van = states('input_datetime.boiler_dag_vanaf') %}
+              {% set tot = states('input_datetime.boiler_nacht_vanaf') %}
+              {% set overdag = (van <= t < tot) if van < tot else (t >= van or t < tot) %}
+              {% if is_state('input_boolean.boiler_weekend_nacht', 'on') and nu.weekday() >= 5 %}
+                {% set overdag = false %}
+              {% endif %}
+              {% set tarief = states('input_number.boiler_dagtarief' if overdag else 'input_number.boiler_nachttarief') | float(0) %}
+              {% set w = w + aandeel %}{% set wp = wp + aandeel * p %}{% set wf = wf + aandeel * tarief %}
+            {% endif %}
+            {{ {'dag': dag, 'e': e, 'p': p, 'kwh': kwh, 'slim': slim, 'w': w, 'wp': wp, 'wf': wf, 'geen': geen, 'vast': vast} }}
+
+  # What the screen reads: three running totals. Home Assistant keeps their history per day by itself.
+  - sensor:
+      - name: Boiler kosten slim
+        unique_id: ebo_kosten_slim
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: EUR
+        availability: "{{ state_attr('sensor.boiler_kostenstand', 'd') is not none }}"
+        state: "{{ state_attr('sensor.boiler_kostenstand', 'd').slim | round(4) }}"
+      - name: Boiler kosten zonder sturing
+        unique_id: ebo_kosten_zonder_sturing
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: EUR
+        availability: "{{ state_attr('sensor.boiler_kostenstand', 'd') is not none }}"
+        state: >
+          {% set d = state_attr('sensor.boiler_kostenstand', 'd') %}
+          {{ (d.geen + (d.kwh * d.wp / d.w if d.w > 0 else 0)) | round(4) }}
+      - name: Boiler kosten vast contract
+        unique_id: ebo_kosten_vast
+        device_class: monetary
+        state_class: total
+        unit_of_measurement: EUR
+        availability: "{{ state_attr('sensor.boiler_kostenstand', 'd') is not none and states('input_number.boiler_dagtarief') | float(0) > 0 }}"
+        state: >
+          {% set d = state_attr('sensor.boiler_kostenstand', 'd') %}
+          {{ (d.vast + (d.kwh * d.wf / d.w if d.w > 0 else 0)) | round(4) }}

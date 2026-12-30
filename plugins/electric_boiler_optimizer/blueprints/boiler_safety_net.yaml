@@ -1,0 +1,62 @@
+blueprint:
+  name: Electric boiler optimizer - safety net
+  description: >-
+    Turns the boiler's switch back on after it has been off too long, for when the control automation is disabled or
+    broken. In normal use the boiler is switched on every day, so this never runs.
+  domain: automation
+  source_url: https://github.com/stampertje-w/tessera-plugins/blob/main/plugins/electric_boiler_optimizer/blueprints/boiler_safety_net.yaml
+  input:
+    boiler_switch:
+      name: Boiler switch
+      selector:
+        entity:
+          filter:
+            domain: switch
+    hours:
+      name: Off for longer than
+      default: 30
+      selector:
+        number:
+          min: 24
+          max: 96
+          unit_of_measurement: h
+    vacation:
+      name: Holiday toggle (optional)
+      description: While on, the boiler is left off.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            domain: [input_boolean, switch, binary_sensor]
+    then:
+      name: Also do (optional)
+      description: For example a notification on your phone.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+
+variables:
+  vacation: !input vacation
+  hours: !input hours
+  boiler: !input boiler_switch
+
+# Checked every 15 minutes. A restart of Home Assistant starts the count again.
+triggers:
+  - trigger: time_pattern
+    minutes: /15
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ is_state(boiler, 'off') and now() - states[boiler].last_changed > timedelta(hours=hours)
+         and not (vacation | select('is_state', 'on') | list) }}
+
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: !input boiler_switch
+  - choose: []
+    default: !input then

@@ -1,0 +1,54 @@
+# What a screen gets when it takes this plugin. It only reads: the entities come from the packages in ha/.
+defaults:
+  BOILER_SWITCH: switch.boiler
+  BOILER_POWER: sensor.boiler_power
+  BOILER_ENERGY: sensor.boiler_energy
+
+text_sensor:
+  - { platform: homeassistant, id: ebo_switch_state, entity_id: "${BOILER_SWITCH}", internal: true }
+  - { platform: homeassistant, id: ebo_boost, entity_id: input_boolean.boiler_boost, internal: true }
+  - { platform: homeassistant, id: ebo_vacation, entity_id: input_boolean.boiler_vakantie, internal: true }
+  - { platform: homeassistant, id: ebo_next_run, entity_id: input_text.boiler_volgende_run, internal: true }
+  - { platform: homeassistant, id: ebo_last_run, entity_id: input_text.boiler_laatste_run, internal: true }
+  - { platform: homeassistant, id: ebo_legionella, entity_id: input_text.boiler_doorstoken_gepland, internal: true }
+  - { platform: homeassistant, id: ebo_level, entity_id: sensor.boiler_vulgraad, internal: true }
+  - { platform: homeassistant, id: ebo_shower, entity_id: sensor.boiler_douchminuten_over, internal: true }
+  - { platform: homeassistant, id: ebo_day_price, entity_id: input_number.boiler_dagtarief, internal: true }
+  - { platform: homeassistant, id: ebo_night_price, entity_id: input_number.boiler_nachttarief, internal: true }
+  - { platform: homeassistant, id: ebo_day_from, entity_id: input_datetime.boiler_dag_vanaf, internal: true }
+  - { platform: homeassistant, id: ebo_night_from, entity_id: input_datetime.boiler_nacht_vanaf, internal: true }
+
+sensor:
+  - { platform: homeassistant, id: ebo_power, entity_id: "${BOILER_POWER}", internal: true }
+
+select:
+  - platform: template
+    id: ebo_language
+    name: "Boiler language"
+    icon: mdi:translate
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options: ["Screen", "English", "Nederlands", "Deutsch"]
+    initial_option: "Screen"
+
+electric_boiler_optimizer:
+  id: ebo
+  power: ebo_power
+  language: ebo_language
+  switch_state: ebo_switch_state
+  boost: ebo_boost
+  vacation: ebo_vacation
+  next_run: ebo_next_run
+  last_run: ebo_last_run
+  legionella: ebo_legionella
+  level: ebo_level
+  shower: ebo_shower
+  day_price: ebo_day_price
+  night_price: ebo_night_price
+  day_from: ebo_day_from
+  night_from: ebo_night_from
+  smart_entity: sensor.boiler_kosten_slim
+  unsteered_entity: sensor.boiler_kosten_zonder_sturing
+  fixed_entity: sensor.boiler_kosten_vast_contract
+  energy_entity: ${BOILER_ENERGY}

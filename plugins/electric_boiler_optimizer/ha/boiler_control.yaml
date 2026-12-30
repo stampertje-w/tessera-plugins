@@ -1,0 +1,416 @@
+# Electric boiler optimizer: the control, all of it in Home Assistant. Put this file in /config/packages/.
+# It expects: switch.boiler (the plug), sensor.boiler_power (W), the Tibber integration, and weather.forecast_home
+# (optional, for the legionella run). Rename your entities to these, or replace the names in this file.
+# Do NOT add it next to a boiler automation you already have: two would switch the same plug.
+input_boolean:
+  boiler_boost:
+    name: Boiler boost
+  boiler_vakantie:
+    name: Boiler vakantie
+input_number:
+  boiler_uren_totaal:
+    name: Boiler uren totaal
+    min: 1
+    max: 8
+    step: 0.25
+    unit_of_measurement: h
+    mode: box
+  boiler_uren_avondbuffer:
+    name: Boiler uren avondbuffer
+    min: 0
+    max: 4
+    step: 0.25
+    unit_of_measurement: h
+    mode: box
+  boiler_uren_nachtbuffer:
+    name: Boiler uren nachtbuffer
+    min: 0
+    max: 3
+    step: 0.25
+    unit_of_measurement: h
+    mode: box
+  boiler_uren_doorstookblok:
+    name: Boiler uren doorstookblok
+    min: 1
+    max: 6
+    step: 0.25
+    unit_of_measurement: h
+    mode: box
+input_datetime:
+  boiler_doorstoken_start:
+    name: Boiler doorstoken start
+    has_date: true
+    has_time: true
+  boiler_laatst_vol:
+    name: Boiler laatst vol
+    has_date: true
+    has_time: true
+  boiler_legionella_laatst:
+    name: Boiler legionella laatst
+    has_date: true
+    has_time: true
+  boiler_vakantie_terug:
+    name: Boiler vakantie terug
+    has_date: true
+    has_time: true
+input_text:
+  boiler_volgende_run:
+    name: Boiler volgende run
+    max: 255
+  boiler_laatste_run:
+    name: Boiler laatste run
+    max: 255
+  boiler_doorstoken_gepland:
+    name: Boiler doorstoken gepland
+    max: 255
+template:
+- binary_sensor:
+  - name: Boiler verwarmt
+    unique_id: ebo_verwarmt
+    device_class: running
+    availability: '{{ states(''sensor.boiler_power'') | is_number }}'
+    state: '{{ states(''sensor.boiler_power'') | float(0) > 100 }}'
+automation boiler_optimizer:
+- id: ebo_planning
+  alias: Boiler – opwarmen op goedkoopste kwartieren
+  description: Plans the boiler from 06:00 to 06:00 on the cheapest quarters, with boost, holiday and a weekly legionella run. Without prices the boiler stays on.
+  triggers:
+  - minutes: /15
+    seconds: 5
+    trigger: time_pattern
+  - event: start
+    trigger: homeassistant
+  - entity_id:
+    - input_boolean.boiler_boost
+    - input_boolean.boiler_vakantie
+    - input_number.boiler_uren_totaal
+    - input_number.boiler_uren_avondbuffer
+    - input_datetime.boiler_vakantie_terug
+    - input_boolean.vakantiemodus
+    - input_number.boiler_uren_nachtbuffer
+    - input_datetime.boiler_laatst_vol
+    - input_number.boiler_uren_doorstookblok
+    - input_datetime.boiler_legionella_laatst
+    trigger: state
+  - trigger: state
+    entity_id: binary_sensor.boiler_verwarmt
+    to: 'off'
+  actions:
+  - variables:
+      terug_ts: '{{ state_attr(''input_datetime.boiler_vakantie_terug'', ''timestamp'') | float(0) }}'
+  - alias: 'Legionelladeadline: vóór terugkomst (laatste 24 uur van een vakantie)'
+    variables:
+      legl_eff: |-
+        {% set nu = now().timestamp() %}{% set legl = state_attr('input_datetime.boiler_legionella_laatst', 'timestamp') | float(0) %}{% set weg = is_state('input_boolean.vakantiemodus', 'on') or is_state('input_boolean.boiler_vakantie', 'on') %}{% if weg and terug_ts > 1000000000 and terug_ts - 86400 <= nu and legl + 7 * 86400 < terug_ts - 3600 %}{{ terug_ts - 3600 - 7 * 86400 }}{% else %}{{ legl }}{% endif %}
+  - alias: 'Terugkomst voorbij of geen datum: boiler-vakantie uit'
+    if:
+    - condition: state
+      entity_id: input_boolean.boiler_vakantie
+      state: 'on'
+    - '{{ terug_ts <= now().timestamp() }}'
+    then:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.boiler_vakantie
+  - choose:
+    - alias: Boost heeft voorrang
+      conditions:
+      - condition: state
+        entity_id: input_boolean.boiler_boost
+        state: 'on'
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.boiler
+    - alias: 'Weg: boiler uit (vakantiemodus zonder datum, of meer dan 24 uur voor terugkomst)'
+      conditions:
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: state
+            entity_id: input_boolean.boiler_vakantie
+            state: 'on'
+          - '{{ terug_ts - 86400 > now().timestamp() }}'
+        - condition: and
+          conditions:
+          - condition: state
+            entity_id: input_boolean.vakantiemodus
+            state: 'on'
+          - condition: or
+            conditions:
+            - '{{ terug_ts < 1000000000 }}'
+            - '{{ terug_ts - 86400 > now().timestamp() }}'
+      sequence:
+      - action: switch.turn_off
+        alias: 'Weg: boiler uit'
+        target:
+          entity_id: switch.boiler
+    default:
+    - action: tibber.get_prices
+      alias: Prijzen vandaag + morgen
+      continue_on_error: true
+      data:
+        end: '{{ (today_at(''00:00'') + timedelta(days=2)).isoformat() }}'
+        start: '{{ today_at(''00:00'').isoformat() }}'
+      response_variable: tibber
+    - action: weather.get_forecasts
+      alias: Weersverwachting (wind/zon) voor legionellaplanning
+      continue_on_error: true
+      target:
+        entity_id: weather.forecast_home
+      data:
+        type: daily
+      response_variable: weer
+    - alias: 'Plan berekenen: gekozen kwartieren'
+      variables:
+        plan: |-
+          {% set nu = now() %}{% set q = nu.replace(minute=(nu.minute // 15) * 15, second=0, microsecond=0) %}{% set nt = ((states('input_number.boiler_uren_totaal') | float(3.5)) * 4) | round(0) | int %}{% set nb = [((states('input_number.boiler_uren_avondbuffer') | float(1)) * 4) | round(0) | int, nt] | min %}{% set nn = ((states('input_number.boiler_uren_nachtbuffer') | float(1)) * 4) | round(0) | int %}{% set lijst = (tibber.prices.values() | list | first) if tibber is defined and tibber.prices is defined else [] %}{% set ns = namespace(alle=[]) %}{% for x in lijst %}{% set ns.alle = ns.alle + [{'ts': as_timestamp(x.start_time), 'p': x.price}] %}{% endfor %}{% set t0 = as_timestamp(today_at('00:00')) %}{% set t6 = as_timestamp(today_at('06:00')) %}{% set t14 = as_timestamp(today_at('14:00')) %}{% set t18 = as_timestamp(today_at('18:00')) %}{% set t24 = as_timestamp(today_at('00:00') + timedelta(days=1)) %}{% set t30 = as_timestamp(today_at('06:00') + timedelta(days=1)) %}{% if nu.hour < 6 %}{% set kand = ns.alle | selectattr('ts','ge',t0) | selectattr('ts','lt',t6) | sort(attribute='p') | list %}{% set t3 = as_timestamp(today_at('03:00')) %}{% set nsel = (ns.alle | selectattr('ts','ge',t3) | selectattr('ts','lt',t6) | sort(attribute='p') | list)[:nn] | map(attribute='ts') | list %}{% set gekozen = (kand[:nt - nb] | map(attribute='ts') | list) + nsel %}{% set leeg = kand | count == 0 %}{% else %}{% set buf = ns.alle | selectattr('ts','ge',t6) | selectattr('ts','lt',t18) | sort(attribute='p') | list %}{% set bufsel = buf[:nb] | map(attribute='ts') | list %}{% set morgen = ns.alle | selectattr('ts','ge',t24) | selectattr('ts','lt',t30) | list | count > 0 %}{% if morgen %}{% set t27 = as_timestamp(today_at('03:00') + timedelta(days=1)) %}{% set nsel = (ns.alle | selectattr('ts','ge',t27) | selectattr('ts','lt',t30) | sort(attribute='p') | list)[:nn] | map(attribute='ts') | list %}{% set rest = ns.alle | selectattr('ts','ge',t14) | selectattr('ts','lt',t30) | rejectattr('ts','in',bufsel) | rejectattr('ts','in',nsel) | sort(attribute='p') | list %}{% set gekozen = bufsel + nsel + (rest[:nt - nb] | map(attribute='ts') | list) %}{% else %}{% set gekozen = bufsel %}{% endif %}{% set leeg = buf | count == 0 %}{% endif %}{% set nodig = (states('sensor.boiler_kwartieren_nodig_tot_06_00') | int(0)) if is_state('input_boolean.boiler_plannen_op_vulgraad', 'on') else 0 %}{% set doel = as_timestamp(today_at('06:00') if nu.hour < 6 else today_at('06:00') + timedelta(days=1)) %}{% set extra = (ns.alle | selectattr('ts','ge',as_timestamp(q)) | selectattr('ts','lt',doel) | sort(attribute='p') | list)[:nodig] | map(attribute='ts') | list %}{% set gekozen = (gekozen + extra) | unique | list %}{% set b0 = as_timestamp(today_at('06:00') if nu.hour < 6 else today_at('06:00') + timedelta(days=1)) %}{% set nxt = ns.alle | selectattr('ts','ge',b0) | selectattr('ts','lt',b0 + 43200) | sort(attribute='p') | list %}{% set nbs = nxt[:nb] | map(attribute='ts') | list %}{{ {'g': gekozen, 'leeg': leeg, 'n': nbs, 'nodig': nodig} }}
+    - alias: Legionellablok kiezen (week, prijs + weer)
+      variables:
+        leg: |-
+          {%- set nu = now().timestamp() -%}
+          {%- set legl = legl_eff | float(0) -%}
+          {%- set dl = legl + 7 * 86400 -%}
+          {%- set q = as_timestamp(now().replace(minute=(now().minute // 15) * 15, second=0, microsecond=0)) -%}
+          {%- set n = ((states('input_number.boiler_uren_doorstookblok') | float(1.5)) * 4) | round(0) | int -%}
+          {%- set st0 = state_attr('input_datetime.boiler_doorstoken_start','timestamp') | float(0) -%}
+          {%- if st0 > legl and st0 <= q -%}
+          {{ {'s': st0, 'lock': True, 'dl': dl, 'r': 'bezig'} }}
+          {%- elif nu < legl + 3 * 86400 -%}
+          {{ {'s': 0, 'lock': False, 'dl': dl, 'r': 'wacht', 'vanaf': legl + 3 * 86400} }}
+          {%- else -%}
+          {%- set lijst = (tibber.prices.values() | list | first) if tibber is defined and tibber.prices is defined else [] -%}
+          {%- set ns = namespace(a=[], bs=0, bp=999, fbp=1.0, bf=9.0, bd=0, bw=0, nf=0) -%}
+          {%- for x in lijst -%}{%- set ns.a = ns.a + [{'ts': as_timestamp(x.start_time), 'p': x.price}] -%}{%- endfor -%}
+          {%- set a = ns.a | sort(attribute='ts') -%}
+          {%- set kend = ((a | last).ts + 900) if a | count > 0 else q -%}
+          {%- set w1 = [dl, kend] | min if dl > q else kend -%}
+          {%- for i in range(a | count - n + 1) -%}
+          {%- set s = a[i].ts -%}
+          {%- if s >= q and s + n * 900 <= w1 and a[i + n - 1].ts == s + (n - 1) * 900 -%}
+          {%- set avg = (a[i:i + n] | map(attribute='p') | sum) / n -%}
+          {%- if avg < ns.bp -%}{%- set ns.bp = avg -%}{%- set ns.bs = s -%}{%- endif -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- set fc = weer['weather.forecast_home'].forecast if weer is defined and weer['weather.forecast_home'] is defined else [] -%}
+          {%- for f in fc -%}
+          {%- set dt = as_local(as_datetime(f.datetime)) -%}
+          {%- set d0 = as_timestamp(dt.replace(hour=0, minute=0, second=0, microsecond=0)) -%}
+          {%- set w = f.wind_speed | float(15) -%}
+          {%- set uv = f.uv_index | float(2) if f.uv_index is defined else 2 -%}
+          {%- set fw = [[1 - 0.01 * (w - 15), 0.8] | max, 1.1] | min -%}
+          {%- set fs = [[1 - 0.04 * (uv - 2), 0.9] | max, 1.05] | min -%}
+          {%- set fk = 0.93 if dt.weekday() >= 5 else 1.0 -%}
+          {%- set fac = fw * fs * fk -%}
+          {%- if ns.bs >= d0 and ns.bs < d0 + 86400 -%}{%- set ns.fbp = fac -%}{%- endif -%}
+          {%- if d0 >= kend and d0 < dl -%}
+          {%- set ns.nf = ns.nf + 1 -%}
+          {%- if fac < ns.bf -%}{%- set ns.bf = fac -%}{%- set ns.bd = d0 -%}{%- set ns.bw = w -%}{%- endif -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- set rest = (dl - kend) / 86400 -%}
+          {%- set drempel = [[0.05, 0.05 * (4 - rest)] | max, 0.25] | min -%}
+          {%- set e = (ns.bp / ns.fbp * ns.bf) if ns.nf > 0 else ns.bp -%}
+          {%- set ok = ns.bs > 0 and (ns.nf == 0 or ns.bp <= 0 or e >= ns.bp * (1 - drempel)) -%}
+          {{ {'s': ns.bs if ok else 0, 'lock': False, 'dl': dl, 'r': ('gepland' if ok else ('wacht_weer' if ns.bs > 0 else 'geen_blok')), 'p': ns.bp | round(4), 'e': e | round(4), 'fd': ns.bd, 'fw': ns.bw | round(0), 'dr': drempel | round(2)} }}
+          {%- endif -%}
+    - if:
+      - |-
+        {{ not leg.lock and ((leg.s | float(0) if leg.s | float(0) > 0 else leg.dl - 604800) - (state_attr('input_datetime.boiler_doorstoken_start','timestamp') | float(0))) | abs > 60 }}
+      then:
+      - action: input_datetime.set_datetime
+        alias: Doorstookblok vastleggen
+        target:
+          entity_id: input_datetime.boiler_doorstoken_start
+        data:
+          timestamp: '{{ (leg.s | float(0) if leg.s | float(0) > 0 else leg.dl - 604800) | int }}'
+    - alias: Is dit kwartier gekozen?
+      variables:
+        aan: |-
+          {%- set q = as_timestamp(now().replace(minute=(now().minute // 15) * 15, second=0, microsecond=0)) -%}
+          {%- set nu = now().timestamp() -%}
+          {%- set vol = state_attr('input_datetime.boiler_laatst_vol','timestamp') | float(0) -%}
+          {%- set legl = leg.dl - 604800 -%}
+          {%- set n = ((states('input_number.boiler_uren_doorstookblok') | float(1.5)) * 4) | round(0) | int -%}
+          {%- set ls = leg.s | float(0) -%}
+          {%- set blok = ls > legl and q >= ls and (q < ls + n * 900 or is_state('binary_sensor.boiler_verwarmt','on')) -%}
+          {%- set houden = vol > legl and nu < vol + 1800 -%}
+          {{ plan.leeg or q in plan.g or blok or houden or nu > leg.dl }}
+    - alias: Volgende run bepalen
+      variables:
+        volgende: |-
+          {% set q = as_timestamp(now().replace(minute=(now().minute // 15) * 15, second=0, microsecond=0)) %}{% set n = ((states('input_number.boiler_uren_doorstookblok') | float(1.5)) * 4) | round(0) | int %}{% set ls = leg.s | float(0) %}{% set nl = namespace(l=[]) %}{% if ls > 0 %}{% for i in range(n) %}{% set nl.l = nl.l + [ls + i * 900] %}{% endfor %}{% endif %}{% set lq = nl.l %}{% set fut = (plan.g + lq) | unique | select('ge', q) | sort | list %}{% if fut | count == 0 %}{% set fut = plan.n | default([]) | select('ge', q) | sort | list %}{% endif %}{% if plan.leeg %}Altijd aan (geen prijsdata){% elif fut | count == 0 %}Nog niet bekend (prijzen morgen volgen ±13:00){% else %}{% set ns = namespace(e=fut[0] + 900) %}{% for t in fut[1:] %}{% if t == ns.e %}{% set ns.e = t + 900 %}{% endif %}{% endfor %}{% set mg = as_timestamp(today_at('00:00') + timedelta(days=1)) %}{{ ('morgen ' if fut[0] >= mg else '') ~ ('nu' if fut[0] == q else (fut[0] | timestamp_custom('%H:%M'))) ~ ' – ' ~ (ns.e | timestamp_custom('%H:%M')) ~ (' (doorstoken)' if ls > 0 and fut[0] >= ls and fut[0] < ls + n * 900 else '') }}{% endif %}
+        label: |-
+          {%- macro dag(t) -%}{%- set d = as_local(as_datetime(t | float(0))) -%}{%- set v = as_local(as_datetime(now().timestamp())).date() -%}{%- if d.date() == v -%}vandaag{%- elif (d.date() - v).days == 1 -%}morgen{%- else -%}{{ ['ma','di','wo','do','vr','za','zo'][d.weekday()] }} {{ d.day }} {{ ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'][d.month - 1] }}{%- endif -%}{%- endmacro -%}
+          {%- set nu = now().timestamp() -%}
+          {%- set vol = state_attr('input_datetime.boiler_laatst_vol','timestamp') | float(0) -%}
+          {%- set legl = leg.dl - 604800 -%}
+          {%- set n = ((states('input_number.boiler_uren_doorstookblok') | float(1.5)) * 4) | round(0) | int -%}
+          {%- set ls = leg.s | float(0) -%}
+          {%- if vol > legl and nu < vol + 1800 -%}Bezig: 60 °C vasthouden tot {{ (vol + 1200) | timestamp_custom('%H:%M') }}
+          {%- elif leg.r == 'bezig' -%}Bezig: doorstoken tot vol, daarna 20 min vasthouden
+          {%- elif nu > leg.dl -%}Vangnet: opwarmen tot vol + 20 min
+          {%- elif leg.r == 'gepland' -%}Gepland: {{ dag(ls) }} {{ ls | timestamp_custom('%H:%M') }} – {{ (ls + n * 900) | timestamp_custom('%H:%M') }}
+          {%- elif leg.r == 'wacht_weer' -%}Wacht: {{ dag(leg.fd) }} naar verwachting goedkoper (wind {{ leg.fw | int }} km/u) · uiterlijk {{ dag(leg.dl) }}
+          {%- elif leg.r == 'wacht' -%}Meeliften met gewone runs · plannen vanaf {{ dag(leg.vanaf) }} · uiterlijk {{ dag(leg.dl) }}
+          {%- else -%}Wacht op prijzen · uiterlijk {{ dag(leg.dl) }}
+          {%- endif -%}
+    - if:
+      - '{{ volgende != states(''input_text.boiler_volgende_run'') }}'
+      then:
+      - action: input_text.set_value
+        alias: Volgende run naar dashboard
+        target:
+          entity_id: input_text.boiler_volgende_run
+        data:
+          value: '{{ volgende }}'
+    - if:
+      - '{{ label != states(''input_text.boiler_doorstoken_gepland'') }}'
+      then:
+      - action: input_text.set_value
+        alias: Doorstookblok naar dashboard
+        target:
+          entity_id: input_text.boiler_doorstoken_gepland
+        data:
+          value: '{{ label }}'
+    - if:
+      - '{{ aan }}'
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: switch.boiler
+          state: 'on'
+      then:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.boiler
+    - if:
+      - '{{ not aan }}'
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: switch.boiler
+          state: 'off'
+      then:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.boiler
+  mode: queued
+  max: 3
+- id: ebo_tank_vol
+  alias: Boiler – tank vol registreren
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.boiler_verwarmt
+    to: 'off'
+    from: 'on'
+    for:
+      minutes: 1
+    id: afgeslagen
+  - trigger: state
+    entity_id: switch.boiler
+    to: 'on'
+    for:
+      minutes: 3
+    id: al_vol
+  conditions:
+  - condition: state
+    entity_id: switch.boiler
+    state: 'on'
+    for:
+      minutes: 1
+  - condition: state
+    entity_id: binary_sensor.boiler_verwarmt
+    state: 'off'
+    for:
+      minutes: 1
+  actions:
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.boiler_laatst_vol
+    data:
+      timestamp: |-
+        {{ as_timestamp(trigger.to_state.last_changed if trigger.id == 'afgeslagen' else now()) | round(0) }}
+  mode: single
+- id: ebo_legionella
+  alias: Boiler – legionellacyclus registreren
+  triggers:
+  - trigger: state
+    entity_id: input_datetime.boiler_laatst_vol
+  conditions:
+  - condition: state
+    entity_id: switch.boiler
+    state: 'on'
+  actions:
+  - wait_for_trigger:
+    - trigger: state
+      entity_id: switch.boiler
+      to: 'off'
+    timeout:
+      minutes: 20
+    continue_on_timeout: true
+  - if:
+    - '{{ wait.trigger is none }}'
+    - condition: state
+      entity_id: switch.boiler
+      state: 'on'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.boiler_legionella_laatst
+      data:
+        timestamp: '{{ now().timestamp() | round(0) }}'
+  mode: restart
+- id: ebo_boost_uit
+  alias: Boiler – boost automatisch uit
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.boiler_power
+    below: 20
+    for:
+      minutes: 3
+  - trigger: state
+    entity_id: input_boolean.boiler_boost
+    to: 'on'
+    for:
+      minutes: 10
+  - trigger: state
+    entity_id: input_boolean.boiler_boost
+    to: 'on'
+    for:
+      hours: 4
+    id: timeout
+  conditions:
+  - condition: state
+    entity_id: input_boolean.boiler_boost
+    state: 'on'
+  - condition: or
+    conditions:
+    - condition: trigger
+      id: timeout
+    - condition: numeric_state
+      entity_id: sensor.boiler_power
+      below: 20
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.boiler_boost
+  mode: single
+- id: ebo_laatste_run
+  alias: Boiler – laatste run vastleggen
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.boiler_verwarmt
+    to: 'off'
+    from: 'on'
+    for:
+      minutes: 2
+  actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.boiler_laatste_run
+    data:
+      value: |-
+        {% set s = trigger.from_state.last_changed | as_local %}{% set e = trigger.to_state.last_changed | as_local %}{% set m = ((e - s).total_seconds() / 60) | round(0) | int %}{{ s.strftime('%d-%m %H:%M') }} – {{ e.strftime('%H:%M') }} · {{ m // 60 }}u {{ '%02d' % (m % 60) }}m
+  mode: queued
