@@ -1,6 +1,6 @@
 # Wasmoment: washer and dryer on one tile, and the cheapest moment to wash. Every word is in translations/.
 id: wasmoment
-version: 0.3.0
+version: 0.3.1
 api: "0.31"
 icon: washing-machine
 maintainer: stampertje-w

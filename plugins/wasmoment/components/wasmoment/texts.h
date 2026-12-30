@@ -11,6 +11,7 @@ static const char *const TEXTS[][4] = {
     {"done", "Done", "Klaar", "Fertig"},
     {"unknown", "Unknown", "Onbekend", "Unbekannt"},
     {"left", "{h} left", "{h} te gaan", "noch {h}"},
+    {"hours_min", "{h} h {m}", "{h} u {m}", "{h} Std. {m}"},
     {"today", "Today", "Vandaag", "Heute"},
     {"tomorrow", "Tomorrow", "Morgen", "Morgen"},
     {"night", "Night wash", "Nachtwas", "Nachtwäsche"},

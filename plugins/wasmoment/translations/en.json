@@ -9,6 +9,7 @@
     "done": "Done",
     "unknown": "Unknown",
     "left": "{h} left",
+    "hours_min": "{h} h {m}",
     "today": "Today",
     "tomorrow": "Tomorrow",
     "night": "Night wash",

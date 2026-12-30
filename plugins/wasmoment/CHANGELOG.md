@@ -1,3 +1,8 @@
+## 0.3.1
+
+- The time left follows the chosen language: "1 h 25", "1 u 25", "1 Std. 25".
+- Prices are also asked for when the clock does not move, as in the preview.
+
 ## 0.3.0
 
 - The tile shows the machines and the best moment in a box with a reminder key; the price timeline is a setting.

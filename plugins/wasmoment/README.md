@@ -43,6 +43,8 @@ With only a power sensor, a machine runs above **Running above** (15 W) and is d
   Actions**, pick `nordpool.get_prices_for_date`, choose your entry, switch to YAML mode and copy `config_entry`). Fill
   in **Markup per kWh** (cents) and **VAT**.
 
+Amounts are always shown in euros (€). Prices in another currency are not converted.
+
 ### Timer helpers (optional)
 
 Under **Settings > Devices & services > Helpers > Create helper > Timer** make two timers, for example

@@ -9,6 +9,7 @@
     "done": "Klaar",
     "unknown": "Onbekend",
     "left": "{h} te gaan",
+    "hours_min": "{h} u {m}",
     "today": "Vandaag",
     "tomorrow": "Morgen",
     "night": "Nachtwas",

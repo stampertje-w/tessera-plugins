@@ -38,14 +38,16 @@ static State parse_state(std::string s) {
   return State::STANDBY;
 }
 
-static std::string hours_left(uint32_t seconds) {
+static std::string hours_left(const Wasmoment &p, uint32_t seconds) {
   const int m = (seconds + 59) / 60;
   char b[16];
-  if (m < 60)
+  if (m < 60) {
     snprintf(b, sizeof(b), "%d min", m);
-  else
-    snprintf(b, sizeof(b), "%d u %02d", m / 60, m % 60);
-  return b;
+    return b;
+  }
+  snprintf(b, sizeof(b), "%02d", m % 60);
+  const std::string s = tessera::fill(p.tr("hours_min"), "h", std::to_string(m / 60));
+  return tessera::fill(s.c_str(), "m", b);
 }
 
 static void place(lv_obj_t *o, int x, int y, int w, int h) {
@@ -266,7 +268,8 @@ void Wasmoment::popup_(const char *title, const char *body) {
 void Wasmoment::on_interval(uint32_t) {
   const uint32_t now = tessera::epoch();
   if (!now || now == second_) return;
-  second_ = now;
+  // Until a tile uses prices, keep looking: the preview bench holds its clock still.
+  if (this->feed(1).used || this->feed(2).used) second_ = now;
   for (int source = 1; source <= 2; source++) {
     Feed &f = this->feed(source);
     if (f.asked && now - f.asked_at > 15) f.asked = 0, f.failed = true, f.retry_at = now + 10;
@@ -302,7 +305,7 @@ static std::string state_text(const Wasmoment &p, const Unit &u, const Machine &
   std::string s = p.tr(KEYS[static_cast<int>(m.state)]);
   if (washer && m.state == State::RUNNING && m.since) {
     const uint32_t end = m.since + static_cast<uint32_t>(u.cfg.wash_hours * 3600);
-    if (end > now) return s + " · " + tessera::fill(p.tr("left"), "h", hours_left(end - now));
+    if (end > now) return s + " · " + tessera::fill(p.tr("left"), "h", hours_left(p, end - now));
   }
   if (with_watt && m.has_watt) {
     char b[24];
