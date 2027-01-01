@@ -1,5 +1,7 @@
 // The dashboard card's arithmetic, without screen code, so it can be tested on a computer (test/test_plan.cpp).
 #pragma once
+#include <cctype>
+#include <string>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -128,6 +130,34 @@ inline Delay delay_for(const Prices &pr, const Config &c, const Moment &o, uint3
     if (!best.hours || cost < low) best = {k, start, end, dry, dry + c.dry_q() * Q}, low = cost;
   }
   return best;
+}
+
+// What a forecasting sensor says of the running wash (ha/washer_forecast.yaml), in any of the spellings.
+struct Forecast {
+  int phase = 0;  // 0 none, then heating, washing, spinning, rinsing, final spin, probably done
+  int sure = 0;   // 0 rough, 1 fairly sure, 2 reliable
+  uint32_t eta = 0, low = 0, high = 0;
+  // Only of this wash (ends after it began) and not long past: anything else is left over from before.
+  bool live(uint32_t now, uint32_t since) const {
+    return phase && since && eta >= since && now < (high > eta ? high : eta) + 300;
+  }
+};
+inline int word_in(std::string s, const char *const *en, const char *const *nl, int n, int none) {
+  for (char &c : s) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  for (int i = 0; i < n; i++)
+    if (s == en[i] || s == nl[i]) return i;
+  return none;
+}
+inline int parse_phase(const std::string &s) {
+  static const char *const EN[] = {"idle", "heating", "washing", "spinning", "rinsing", "final_spin", "probably_done"};
+  static const char *const NL[] = {"niet actief", "opwarmen", "wassen", "centrifugeren", "spoelen", "eindcentrifuge",
+                                   "waarschijnlijk klaar"};
+  return word_in(s, EN, NL, 7, 0);
+}
+inline int parse_sure(const std::string &s) {
+  static const char *const EN[] = {"rough", "fair", "reliable"};
+  static const char *const NL[] = {"ruwe schatting", "redelijk zeker", "betrouwbaar"};
+  return word_in(s, EN, NL, 3, 0);
 }
 
 enum class State : uint8_t { UNKNOWN, OFF, STANDBY, RUNNING, DONE };

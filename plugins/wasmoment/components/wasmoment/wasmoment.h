@@ -11,6 +11,7 @@
 namespace esphome::wasmoment {
 
 using ::wasmoment_plan::Config;
+using ::wasmoment_plan::Forecast;
 using ::wasmoment_plan::Meter;
 using ::wasmoment_plan::Moment;
 using ::wasmoment_plan::Prices;
@@ -36,6 +37,8 @@ struct Unit {
   std::string entry, timer_start, timer_dry;
   float markup = 0, vat = 0, running_w = 15;
   Machine washer, dryer;
+  Forecast forecast;
+  bool forecaster = false;  // the chosen sensor tells phases
 
   Prices prices;  // the feed's, with this tile's markup and VAT
 

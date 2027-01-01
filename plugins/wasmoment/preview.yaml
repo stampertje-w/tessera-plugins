@@ -7,14 +7,16 @@ tiles:
       dryer_status: input_select.dryer
       dryer_power: sensor.dryer_power
       prices: tibber
+      wash_hours_from: sensor.washer_forecast
       dry_hours: 2
       wash_kwh_from: input_number.wash_kwh
       dry_kwh_from: input_number.dry_kwh
   - { tile: wash, size: 2x1, options: *options }
   - { tile: wash, size: 3x3, options: *options }
 states:
-  input_select.washer: { state: Uit }
-  sensor.washer_power: { state: "0" }
+  sensor.washer_forecast: { state: "1.5", attributes: { phase: spinning, confidence: reliable, eta_at: "{epoch+1h}", earliest_at: "{epoch+55m}", latest_at: "{epoch+70m}" } }
+  input_select.washer: { state: Draait }
+  sensor.washer_power: { state: "420" }
   input_select.dryer: { state: Stand-by }
   sensor.dryer_power: { state: "2" }
   input_number.wash_kwh: { state: "0.86" }

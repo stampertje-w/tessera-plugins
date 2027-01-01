@@ -1,3 +1,10 @@
+## 0.4.0
+
+- While washing, the tile shows the phases side by side with the running one in blue, the expected end time, and
+  the margin and how sure when there is room. A finished wash shows one green bar. A small tile says it in words.
+  It reads them from the sensor chosen at "Wash duration from"; any other sensor or number works as before.
+- New optional package `ha/washer_forecast.yaml`: a sensor that learns your machine from its power sensor.
+
 ## 0.3.1
 
 - The time left follows the chosen language: "1 h 25", "1 u 25", "1 Std. 25".

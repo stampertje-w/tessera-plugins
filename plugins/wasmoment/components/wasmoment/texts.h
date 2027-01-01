@@ -46,5 +46,16 @@ static const char *const TEXTS[][4] = {
     {"wash_moment", "wash moment", "wasmoment", "Waschzeit"},
     {"help", "How is this calculated?", "Hoe wordt dit berekend?", "Wie wird gerechnet?"},
     {"help_body", "Cost = wash energy × the price while washing, plus dryer energy × the cheapest time to dry after it. The best moment is the cheapest of the day moments and the night wash. A night wash is ready between 07:00 and 08:00.", "Kosten = verbruik van de was × de prijs tijdens het wassen, plus verbruik van de droger × het goedkoopste droogmoment daarna. Het beste moment is het goedkoopste van de dagmomenten en de nachtwas. Een nachtwas is klaar tussen 07:00 en 08:00.", "Kosten = Stromverbrauch der Wäsche × Preis beim Waschen, plus Verbrauch des Trockners × die günstigste Trockenzeit danach. Die beste Zeit ist die günstigste aus den Tagzeiten und der Nachtwäsche. Eine Nachtwäsche ist zwischen 07:00 und 08:00 fertig."},
+    {"phase_heating", "Heating", "Opwarmen", "Heizen"},
+    {"phase_washing", "Washing", "Wassen", "Waschen"},
+    {"phase_spinning", "Spinning", "Centrifugeren", "Schleudern"},
+    {"phase_rinsing", "Rinsing", "Spoelen", "Spülen"},
+    {"phase_final_spin", "Final spin", "Eindcentrifuge", "Endschleudern"},
+    {"phase_probably_done", "Probably done", "Waarschijnlijk klaar", "Wohl fertig"},
+    {"done_at", "ready {t}", "klaar om {t}", "fertig {t}"},
+    {"done_about", "ready ~{t}", "klaar ~{t}", "fertig ~{t}"},
+    {"sure_rough", "rough estimate", "ruwe schatting", "grobe Schätzung"},
+    {"sure_fair", "fairly sure", "redelijk zeker", "ziemlich sicher"},
+    {"sure_reliable", "reliable", "betrouwbaar", "zuverlässig"},
 };
 }  // namespace esphome::wasmoment

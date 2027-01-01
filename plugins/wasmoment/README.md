@@ -83,6 +83,27 @@ measurements, make **Number** helpers (or choose existing sensors) for wash hour
 and pick them in the four **... from entity** options. Hours are decimal (1.5 is an hour and a half). The plugin only
 reads them: fill them in yourself or with your own automation.
 
+## Phase and learned end time (optional)
+
+With a forecasting sensor the tile shows, while washing, the phases (heating, washing, rinsing, spinning) with the
+running one in blue, and when the whole wash is ready: "ready ~14:32", with the margin and how sure underneath. A
+finished wash shows one green bar. A tile without room for the bar says it in words: "Spinning · ready ~14:32".
+
+**Install** [`ha/washer_forecast.yaml`](ha/washer_forecast.yaml). All it needs is a power sensor on the washing machine.
+
+1. Have packages on in `configuration.yaml`: `homeassistant:` with `packages: !include_dir_named packages`.
+2. Copy the file to `config/packages/` and change `sensor.washing_machine_power` in it to your sensor.
+3. Restart Home Assistant. In the tile's options choose **Washer forecast** at **Wash duration from**.
+
+It learns from your own washes: no forecast for the first one, and "reliable" needs at least five alike. Its value is
+your usual wash duration, which the tile also uses to plan. Programs without a long last spin (delicates, quick wash)
+stay rough. The thresholds under `cfg` were set on one machine, so no accuracy is promised for yours.
+
+**Your own sensor** works too: a state in hours, and the attributes `phase` (`heating`, `washing`, `spinning`,
+`rinsing`, `final_spin`, `probably_done`, `idle`), `confidence` (`rough`, `fair`, `reliable`) and `eta_at`,
+`earliest_at`, `latest_at` (seconds since 1970, or a date and time with its time zone). The Dutch words work as well.
+The tile ignores an end time from before the wash began, or one more than five minutes past the latest.
+
 ## Tile options
 
 | Option | Default | |

@@ -43,7 +43,18 @@
     "expensive": "teuer",
     "wash_moment": "Waschzeit",
     "help": "Wie wird gerechnet?",
-    "help_body": "Kosten = Stromverbrauch der Wäsche × Preis beim Waschen, plus Verbrauch des Trockners × die günstigste Trockenzeit danach. Die beste Zeit ist die günstigste aus den Tagzeiten und der Nachtwäsche. Eine Nachtwäsche ist zwischen 07:00 und 08:00 fertig."
+    "help_body": "Kosten = Stromverbrauch der Wäsche × Preis beim Waschen, plus Verbrauch des Trockners × die günstigste Trockenzeit danach. Die beste Zeit ist die günstigste aus den Tagzeiten und der Nachtwäsche. Eine Nachtwäsche ist zwischen 07:00 und 08:00 fertig.",
+    "phase_heating": "Heizen",
+    "phase_washing": "Waschen",
+    "phase_spinning": "Schleudern",
+    "phase_rinsing": "Spülen",
+    "phase_final_spin": "Endschleudern",
+    "phase_probably_done": "Wohl fertig",
+    "done_at": "fertig {t}",
+    "done_about": "fertig ~{t}",
+    "sure_rough": "grobe Schätzung",
+    "sure_fair": "ziemlich sicher",
+    "sure_reliable": "zuverlässig"
   },
   "app": {
     "name": "Wasmoment",
@@ -82,6 +93,7 @@
     "setting_language": "Sprache",
     "setting_language_hint": "Dieses Plugins auf dem Bildschirm.",
     "setting_style": "Aussehen der Kachel",
-    "setting_style_hint": "Ein Rahmen mit der besten Zeit, oder ein Preisverlauf."
+    "setting_style_hint": "Ein Rahmen mit der besten Zeit, oder ein Preisverlauf.",
+    "wash_hours_from_hint": "Ein Sensor in Stunden. Mit den Prognose-Attributen zeigt die Kachel auch Phase und Ende."
   }
 }

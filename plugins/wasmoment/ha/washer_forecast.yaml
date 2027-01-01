@@ -1,0 +1,143 @@
+# Wasmoment forecast: a sensor that learns your washing machine from its power sensor.
+# It needs nothing else: no helpers, calendar, scripts or history.
+#
+# 1. Put this file in config/packages/ (configuration.yaml: homeassistant: packages: !include_dir_named packages)
+# 2. Change sensor.washing_machine_power below to your machine's power sensor (W), once.
+# 3. Restart Home Assistant and choose "Washer forecast" as "Wash duration from" on the tile.
+#
+# Its value is the usual wash duration in hours. While washing it also has the attributes phase, confidence,
+# eta_at, earliest_at and latest_at. What it learned is kept in its own attributes, also over a restart.
+# The first wash has no forecast; the estimate gets better with each one. Thresholds were set on one machine:
+# adjust cfg below if the phases do not match yours.
+template:
+  - triggers:
+      - trigger: state
+        entity_id: &power sensor.washing_machine_power
+      - trigger: time_pattern
+        minutes: "/1"
+    variables:
+      power: *power
+      me: sensor.washer_forecast
+      cfg:
+        start_w: 15 # above this the machine has started
+        end_w: 5 # below this for end_min minutes it is done
+        end_min: 15
+        min_run: 10 # shorter is not a wash
+        heat_w: 1000 # above this it is heating
+        spin_w: 180 # between this and heat_w the drum spins hard
+        mid_min: 1.5 # a spin this long (minutes) ends a rinse
+        final_min: 3 # a spin this long is the last one
+        keep: 30 # washes remembered
+      t: "{{ as_timestamp(now()) | int }}"
+      w: "{{ states(power) | float(-1) }}"
+      old: "{{ state_attr(me, 'run') }}"
+      past: "{{ state_attr(me, 'history') or [] }}"
+      # The run: s start, a last time busy, h last time heating, w power until now, b spin blocks [start, end].
+      cur: >-
+        {%- if w < 0 -%}{{ old }}
+        {%- elif not old -%}
+          {%- if w > cfg.start_w -%}{{ {'s': t, 'a': t, 'h': t if w > cfg.heat_w else 0, 'w': w, 'b': [[t, t]] if cfg.spin_w < w <= cfg.heat_w else []} }}
+          {%- else -%}{{ none }}{%- endif -%}
+        {%- else -%}
+          {%- set was = cfg.spin_w < old.w <= cfg.heat_w -%}
+          {%- set is = cfg.spin_w < w <= cfg.heat_w -%}
+          {%- set ns = namespace(b=old.b) -%}
+          {%- if was and ns.b -%}{%- set ns.b = ns.b[:-1] + [[ns.b[-1][0], t]] -%}{%- endif -%}
+          {%- if is and not was and not (ns.b and t - ns.b[-1][1] < 15) -%}
+            {%- set ns2 = namespace(k=[]) -%}
+            {%- for x in ns.b if x[1] - x[0] >= 30 -%}{%- set ns2.k = ns2.k + [x] -%}{%- endfor -%}
+            {%- set ns.b = ns2.k[-14:] + [[t, t]] -%}
+          {%- endif -%}
+          {{ {'s': old.s, 'a': t if w >= cfg.end_w or old.w >= cfg.end_w else old.a,
+              'h': t if w > cfg.heat_w or old.w > cfg.heat_w else old.h, 'w': w, 'b': ns.b} }}
+        {%- endif -%}
+      # What the run shows so far, in minutes since the start.
+      ken: >-
+        {%- if not cur -%}{{ none }}{%- else -%}
+          {%- set tm = (t - cur.s) / 60 -%}
+          {%- set lh = (cur.h - cur.s) / 60 if cur.h else 0 -%}
+          {%- set ns = namespace(m=[], f=none, c=[0, 0]) -%}
+          {%- for x in cur.b -%}
+            {%- set a = (x[0] - cur.s) / 60 -%}{%- set b = (x[1] - cur.s) / 60 -%}{%- set ns.c = [a, b] -%}
+            {%- if a > lh -%}
+              {%- if b - a >= cfg.final_min and ns.f is none -%}{%- set ns.f = a -%}
+              {%- elif b - a >= cfg.mid_min and b - a < cfg.final_min and b + 0.25 <= tm -%}{%- set ns.m = ns.m + [b | round(1)] -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ {'t': tm, 'm': ns.m, 'f': ns.f, 'c': ns.c, 'stil': (t - cur.a) / 60,
+              'heating': cur.h > 0 and t - cur.h <= 60} }}
+        {%- endif -%}
+      over: "{{ cur is not none and (t - cur.a) >= cfg.end_min * 60 }}"
+      history: >-
+        {%- if over and (cur.a - cur.s) / 60 >= cfg.min_run -%}
+          {{ (past + [{'d': ((cur.a - cur.s) / 60) | round(1), 'm': ken.m, 'f': ken.f}])[-cfg.keep:] }}
+        {%- else -%}{{ past }}{%- endif -%}
+      run: "{{ none if over else cur }}"
+      # Time left, from the earlier washes that were still busy at this point.
+      out: >-
+        {%- if not run -%}{{ {'phase': 'idle'} }}{%- else -%}
+          {%- set t1 = ken.t -%}{%- set k = ken.m | count -%}
+          {%- set ns = namespace(v=[], near=[], ok=0) -%}
+          {%- for e in history -%}
+            {%- set d = e.d -%}{%- set m = e.m -%}{%- set f = e.f -%}
+            {%- if ken.f is not none -%}
+              {%- if f is not none -%}{%- set ns.v = ns.v + [[d - f - (t1 - ken.f), 0] | max] -%}{%- endif -%}
+            {%- elif k > 0 -%}
+              {%- if m | count >= k -%}
+                {%- set r = d - m[k - 1] - (t1 - ken.m[-1]) -%}
+                {%- if r > 0 -%}
+                  {%- set ns.v = ns.v + [r] -%}
+                  {%- if (m[k - 1] - ken.m[-1]) | abs <= 35 -%}{%- set ns.near = ns.near + [r] -%}{%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- elif d > t1 and not (m and m[0] + 0.25 <= t1) and not (f is not none and f + 3 <= t1) -%}
+              {%- set ns.v = ns.v + [d - t1] -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- set apart = ken.f is none and k > 0 -%}
+          {%- set los = apart and ns.near | count < 3 -%}
+          {%- set v = (ns.near if apart and not los else ns.v) | sort -%}
+          {%- set n = v | count -%}
+          {%- set done = ken.stil >= 10 or (ken.f is not none and ken.stil >= 2) -%}
+          {%- set phase = 'probably_done' if done else 'final_spin' if ken.f is not none else 'heating' if ken.heating
+              else 'spinning' if ken.c[1] >= t1 - 0.3 and ken.c[1] - ken.c[0] >= 0.5 else 'rinsing' if ken.m else 'washing' -%}
+          {%- if done -%}
+            {{ {'phase': phase, 'confidence': 'reliable' if ken.f is not none else 'fair',
+                'eta_at': cur.a, 'earliest_at': cur.a, 'latest_at': cur.a} }}
+          {%- elif not n -%}{{ {'phase': phase, 'confidence': 'rough'} }}
+          {%- else -%}
+            {%- set mid = (v[(n - 1) // 2] + v[n // 2]) / 2 -%}
+            {%- set i = (n - 1) * 0.1 -%}{%- set l = i | int -%}
+            {%- set lo = v[l] + (v[[l + 1, n - 1] | min] - v[l]) * (i - l) -%}
+            {%- set i = (n - 1) * 0.9 -%}{%- set l = i | int -%}
+            {%- set hi = v[l] + (v[[l + 1, n - 1] | min] - v[l]) * (i - l) -%}
+            {%- if n > 1 -%}
+              {%- for x in v -%}
+                {%- set o = (v[:loop.index0] + v[loop.index:]) -%}{%- set c = o | count -%}
+                {%- if (x - (o[(c - 1) // 2] + o[c // 2]) / 2) | abs <= 5 -%}{%- set ns.ok = ns.ok + 1 -%}{%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {{ {'phase': phase,
+                'confidence': 'rough' if los else 'reliable' if n >= 5 and ns.ok / n >= 0.9 else 'fair' if n >= 3 and (hi - lo) / 2 <= 15 else 'rough',
+                'eta_at': (t + mid * 60) | int, 'earliest_at': (t + lo * 60) | int, 'latest_at': (t + hi * 60) | int} }}
+          {%- endif -%}
+        {%- endif -%}
+    sensor:
+      - name: Washer forecast
+        unique_id: wasmoment_washer_forecast
+        icon: mdi:washing-machine
+        unit_of_measurement: h
+        # Always a number: Home Assistant does not bring the attributes back after an "unknown" state.
+        state: >-
+          {%- set d = history | map(attribute='d') | sort -%}{%- set n = d | count -%}
+          {{ ((d[(n - 1) // 2] + d[n // 2]) / 120) | round(2) if n else 0 }}
+        attributes:
+          phase: "{{ out.phase }}"
+          confidence: "{{ out.confidence | default(none) }}"
+          eta_at: "{{ out.eta_at | default(none) }}"
+          earliest_at: "{{ out.earliest_at | default(none) }}"
+          latest_at: "{{ out.latest_at | default(none) }}"
+          runs: "{{ history | count }}"
+          run: "{{ run }}"
+          history: "{{ history }}"

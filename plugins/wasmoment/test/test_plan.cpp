@@ -61,5 +61,19 @@ int main(int argc, char **argv) {
   assert(m.update(3, 15, 600) == State::DONE);
   assert(m.update(3, 15, 700) == State::DONE);
   assert(m.update(0, 15, 800) == State::OFF);
+  {  // the forecast: both spellings, and only of this wash
+    using namespace wasmoment_plan;
+    assert(parse_phase("final_spin") == 5 && parse_phase("Eindcentrifuge") == 5 && parse_phase("Niet actief") == 0);
+    assert(parse_phase("unknown") == 0 && parse_phase("") == 0);
+    assert(parse_sure("Betrouwbaar") == 2 && parse_sure("fair") == 1 && parse_sure("") == 0);
+    Forecast f;
+    f.phase = 2, f.eta = 5000, f.high = 5600;
+    assert(f.live(4000, 1000));
+    assert(!f.live(4000, 6000));  // ends before this wash began: the previous one's
+    assert(!f.live(5900, 1000));  // long past: the sensor stopped
+    assert(!f.live(4000, 0));
+    f.phase = 0;
+    assert(!f.live(4000, 1000));
+  }
   puts("ok");
 }

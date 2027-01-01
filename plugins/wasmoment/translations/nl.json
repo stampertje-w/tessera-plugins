@@ -43,7 +43,18 @@
     "expensive": "duur",
     "wash_moment": "wasmoment",
     "help": "Hoe wordt dit berekend?",
-    "help_body": "Kosten = verbruik van de was × de prijs tijdens het wassen, plus verbruik van de droger × het goedkoopste droogmoment daarna. Het beste moment is het goedkoopste van de dagmomenten en de nachtwas. Een nachtwas is klaar tussen 07:00 en 08:00."
+    "help_body": "Kosten = verbruik van de was × de prijs tijdens het wassen, plus verbruik van de droger × het goedkoopste droogmoment daarna. Het beste moment is het goedkoopste van de dagmomenten en de nachtwas. Een nachtwas is klaar tussen 07:00 en 08:00.",
+    "phase_heating": "Opwarmen",
+    "phase_washing": "Wassen",
+    "phase_spinning": "Centrifugeren",
+    "phase_rinsing": "Spoelen",
+    "phase_final_spin": "Eindcentrifuge",
+    "phase_probably_done": "Waarschijnlijk klaar",
+    "done_at": "klaar om {t}",
+    "done_about": "klaar ~{t}",
+    "sure_rough": "ruwe schatting",
+    "sure_fair": "redelijk zeker",
+    "sure_reliable": "betrouwbaar"
   },
   "app": {
     "name": "Wasmoment",
@@ -82,6 +93,7 @@
     "setting_language": "Taal",
     "setting_language_hint": "Van deze plugin op het scherm.",
     "setting_style": "Uiterlijk van de tile",
-    "setting_style_hint": "Een kader met het beste moment, of een prijstijdlijn."
+    "setting_style_hint": "Een kader met het beste moment, of een prijstijdlijn.",
+    "wash_hours_from_hint": "Een sensor in uren. Met de voorspel-attributen toont de tegel ook de fase en eindtijd."
   }
 }

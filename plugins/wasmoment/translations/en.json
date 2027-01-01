@@ -43,7 +43,18 @@
     "expensive": "expensive",
     "wash_moment": "wash moment",
     "help": "How is this calculated?",
-    "help_body": "Cost = wash energy × the price while washing, plus dryer energy × the cheapest time to dry after it. The best moment is the cheapest of the day moments and the night wash. A night wash is ready between 07:00 and 08:00."
+    "help_body": "Cost = wash energy × the price while washing, plus dryer energy × the cheapest time to dry after it. The best moment is the cheapest of the day moments and the night wash. A night wash is ready between 07:00 and 08:00.",
+    "phase_heating": "Heating",
+    "phase_washing": "Washing",
+    "phase_spinning": "Spinning",
+    "phase_rinsing": "Rinsing",
+    "phase_final_spin": "Final spin",
+    "phase_probably_done": "Probably done",
+    "done_at": "ready {t}",
+    "done_about": "ready ~{t}",
+    "sure_rough": "rough estimate",
+    "sure_fair": "fairly sure",
+    "sure_reliable": "reliable"
   },
   "app": {
     "name": "Wasmoment",
@@ -82,6 +93,7 @@
     "setting_language": "Language",
     "setting_language_hint": "Of this plugin on the screen.",
     "setting_style": "Look of the tile",
-    "setting_style_hint": "A box with the best moment, or a price timeline."
+    "setting_style_hint": "A box with the best moment, or a price timeline.",
+    "wash_hours_from_hint": "A sensor in hours. With the forecast attributes the tile also shows the phase and end time."
   }
 }

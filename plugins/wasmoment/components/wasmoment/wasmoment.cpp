@@ -299,10 +299,43 @@ void Wasmoment::on_interval(uint32_t) {
 
 // ---- the tile ----------------------------------------------------------------------------------------------------------
 
+static bool forecasts(const Unit &u, uint32_t now) {
+  return u.washer.state == State::RUNNING && u.forecast.live(now, u.washer.since);
+}
+
+// When the whole wash is done, not only the phase shown.
+static std::string ready_text(const Wasmoment &p, const Unit &u) {
+  return tessera::fill(p.tr(u.forecast.sure == 2 ? "done_at" : "done_about"), "t", tessera::clock_text(u.forecast.eta));
+}
+
+// "Spinning · ready ~14:32", shorter when `room` (pixels, 0 no limit) asks for it.
+static std::string forecast_text(const Wasmoment &p, const Unit &u, int room) {
+  static const char *const PHASES[] = {"", "phase_heating", "phase_washing", "phase_spinning", "phase_rinsing",
+                                       "phase_final_spin", "phase_probably_done"};
+  const ::wasmoment_plan::Forecast &f = u.forecast;
+  if (f.phase == 6) return p.tr(PHASES[f.phase]);
+  const std::string when = tessera::clock_text(f.eta);
+  const std::string end = ready_text(p, u);
+  const std::string full = std::string(p.tr(PHASES[f.phase])) + " · " + end;
+  if (room <= 0 || ui::text_width(full, Font::BODY) <= room) return full;
+  if (ui::text_width(end, Font::BODY) <= room) return end;
+  return f.sure == 2 ? when : "~" + when;
+}
+
+// The margin and how sure, under the machine when there is room for it.
+static std::string margin_text(const Wasmoment &p, const Unit &u) {
+  static const char *const SURE[] = {"sure_rough", "sure_fair", "sure_reliable"};
+  const ::wasmoment_plan::Forecast &f = u.forecast;
+  std::string s = p.tr(SURE[f.sure]);
+  if (f.low && f.high > f.low + 60) s = tessera::clock_text(f.low) + "–" + tessera::clock_text(f.high) + " · " + s;
+  return s;
+}
+
 static std::string state_text(const Wasmoment &p, const Unit &u, const Machine &m, bool washer, uint32_t now,
-                              bool with_watt) {
+                              bool with_watt, int room = 0) {
   static const char *const KEYS[] = {"unknown", "off", "standby", "running", "done"};
   std::string s = p.tr(KEYS[static_cast<int>(m.state)]);
+  if (washer && forecasts(u, now)) return forecast_text(p, u, room);
   if (washer && m.state == State::RUNNING && m.since) {
     const uint32_t end = m.since + static_cast<uint32_t>(u.cfg.wash_hours * 3600);
     if (end > now) return s + " · " + tessera::fill(p.tr("left"), "h", hours_left(p, end - now));
@@ -392,6 +425,12 @@ class WashTile : public tessera::Tile {
       what_[i] = ui::label(box_[i], Font::BODY, theme::INK);
     }
     for (lv_obj_t *&m : mark_) m = ui::label(c.parent, Font::ICON_SMALL, theme::INK_SOFT), hide(m);
+    for (int i = 0; i < STEPS; i++) {
+      step_[i] = ui::block(c.parent, theme::TRACK);
+      hide(step_[i]);
+      step_text_[i] = ui::label(step_[i], Font::BODY, theme::INK);
+      center(step_text_[i]);
+    }
     hero_ = ui::block(c.parent, theme::RAISED);
     hide(hero_);
     for (lv_obj_t **l : {&h_title_, &h_when_, &h_how_, &h_span_, &h_cost_, &h_saved_}) *l = ui::label(hero_, Font::BODY, theme::INK);
@@ -411,6 +450,13 @@ class WashTile : public tessera::Tile {
     u.cfg.dry_hours = u.dryer.present ? measured_(e["dry_hours_from"], u.dry_hours_set) : 0;
     u.cfg.wash_kwh = measured_(e["wash_kwh_from"], u.wash_kwh_set);
     u.cfg.dry_kwh = measured_(e["dry_kwh_from"], u.dry_kwh_set);
+    JsonObjectConst f = e["wash_hours_from"]["attributes"];
+    u.forecaster = f["phase"].is<const char *>();
+    u.forecast.phase = ::wasmoment_plan::parse_phase(f["phase"] | "");
+    u.forecast.sure = ::wasmoment_plan::parse_sure(f["confidence"] | "");
+    u.forecast.eta = f["eta_at"] | 0u;
+    u.forecast.low = f["earliest_at"] | 0u;
+    u.forecast.high = f["latest_at"] | 0u;
 
     if (before == State::RUNNING && u.washer.state == State::DONE && u.done_popup) done_ = true;
     if (u.washer.state == State::RUNNING && before != State::RUNNING) {
@@ -489,6 +535,8 @@ class WashTile : public tessera::Tile {
     for (lv_obj_t *l : hour_) hide(l);
     for (lv_obj_t *l : box_) hide(l);
     for (lv_obj_t *l : mark_) hide(l);
+    for (lv_obj_t *l : step_) hide(l);
+    strip_shown_ = false;
     hide(hero_);
     key_.gone(), hero_key_.gone();
     y_ = 0;
@@ -512,12 +560,52 @@ class WashTile : public tessera::Tile {
           m.state == State::RUNNING ? theme::ACCENT : theme::INK, x + ih + ui::px(4), w - ih - ui::px(4));
   }
 
+  static const char *step_key_(int i) {
+    static const char *const KEYS[STEPS] = {"phase_heating", "phase_washing", "phase_rinsing", "phase_spinning"};
+    return KEYS[i];
+  }
+  // The phases side by side, the running one in blue; once the wash is done one green bar in their place.
+  // False when there is nothing to show or the names do not fit.
+  bool wants_strip_(const Unit &u, uint32_t now) const {
+    if (u.forecaster && u.washer.state == State::DONE) return true;
+    if (!forecasts(u, now)) return false;
+    if (u.forecast.phase == 6) return true;
+    for (int i = 0; i < STEPS; i++)
+      if (ui::text_width(plugin_->tr(step_key_(i)), Font::BODY) + ui::px(6) > (width_ - (STEPS - 1) * ui::px(3)) / STEPS)
+        return false;
+    return true;
+  }
+  static int strip_height_() { return ui::line_height(Font::BODY) + ui::px(4); }
+
+  void strip_(const Unit &u, int y) {
+    const int h = strip_height_(), th = ui::line_height(Font::BODY), gap = ui::px(3);
+    const bool done = u.washer.state == State::DONE || u.forecast.phase == 6;
+    // idle, heating, washing, spinning between rinses, rinsing, final spin
+    static const int STEP[] = {-1, 0, 1, 2, 2, 3};
+    const int count = done ? 1 : STEPS, w = (width_ - (count - 1) * gap) / count;
+    for (int i = 0; i < count; i++) {
+      const bool on = done || STEP[u.forecast.phase] == i;
+      const int x = i * (w + gap), sw = i == count - 1 ? width_ - x : w;
+      place(step_[i], x, y, sw, h);
+      lv_obj_set_style_bg_color(
+          step_[i], lv_color_mix(ui::color(done ? theme::MARK_GREEN : on ? theme::ACCENT : theme::INK), ui::card_color(),
+                                 on ? 150 : 22), 0);
+      say(step_text_[i], plugin_->tr(!done ? step_key_(i) : u.washer.state == State::DONE ? "done" : "phase_probably_done"),
+          Font::BODY, on ? theme::INK : theme::MUTED);
+      place(step_text_[i], 0, (h - th) / 2, sw, th);
+    }
+    strip_shown_ = true;
+  }
+
   // A row of the design: icon and name left, the state in a pill right.
-  void machine_row_(Unit &u, int i, int rh, uint32_t now) {
+  void machine_row_(Unit &u, int i, int rh, uint32_t now, bool strip = false) {
     const Machine &m = i ? u.dryer : u.washer;
     const int ih = ui::line_height(Font::ICON_SMALL), th = ui::line_height(Font::BODY), pad = ui::px(8);
-    const std::string state = state_text(*plugin_, u, m, !i, now, true);
-    const int pw = std::min(width_ * 3 / 5, ui::text_width(state, Font::BODY) + 2 * pad), ph = rh - ui::px(3);
+    const bool ahead = !i && forecasts(u, now);
+    const int most = width_ * (ahead ? 7 : 6) / 10;
+    const std::string state = strip && ahead && u.forecast.phase != 6 ? ready_text(*plugin_, u)
+                                                              : state_text(*plugin_, u, m, !i, now, true, most - 2 * pad);
+    const int pw = std::min(most, ui::text_width(state, Font::BODY) + 2 * pad), ph = rh - ui::px(3);
     say(mark_[i], ui::icon(i ? 0xF0917 : 0xF072A), Font::ICON_SMALL, theme::INK_SOFT);
     place(mark_[i], 0, y_ + (rh - ih) / 2, ih, ih);
     lv_obj_t *name = i ? name2_ : name1_;
@@ -531,6 +619,7 @@ class WashTile : public tessera::Tile {
     say(what_[i], state, Font::BODY, theme::INK);
     center(what_[i]);
     place(what_[i], 0, (ph - th) / 2, pw, th);
+    if (strip && m.state == State::DONE) hide(box_[i]);  // the green bar under the row says it
     y_ += rh;
   }
 
@@ -562,7 +651,17 @@ class WashTile : public tessera::Tile {
       line_(name1_, s, Font::BODY, theme::MUTED, 0, width_);
       return;
     }
-    for (int i = 0; i < rows; i++) machine_row_(u, i, rh, now);
+    const int needed = u.source && now ? gap + 2 * ui::px(8) + big + line + ui::mm(7) : 0;  // the best moment
+    const bool strip = wants_strip_(u, now) && height_ >= rows * rh + strip_height_() + needed;
+    for (int i = 0; i < rows; i++) {
+      machine_row_(u, i, rh, now, strip);
+      if (i) continue;
+      if (strip) strip_(u, y_), y_ += strip_height_() + ui::px(3);
+      if (forecasts(u, now) && u.forecast.phase != 6 && height_ - y_ >= line + (rows - 1) * rh + needed) {
+        line_(state1_, margin_text(*plugin_, u), Font::BODY, theme::MUTED, 0, width_);
+        y_ += line;
+      }
+    }
     if (!u.source || !now) return;
     y_ += gap;
     if (waiting) {
@@ -649,8 +748,11 @@ class WashTile : public tessera::Tile {
         chips_w -= kh + gap;
       }
       const int count = u.dryer.present ? 2 : 1, cw = (chips_w - (count - 1) * gap) / count;
+      const bool strip = wants_strip_(u, now);
+      strip_shown_ = strip;
       for (int i = 0; i < count; i++) chip_(u, i, i * (cw + gap), bottom, cw, kh, now);
       bottom -= gap;
+      if (strip) bottom -= strip_height_(), strip_(u, bottom), bottom -= gap;
     } else {
       std::string s = std::string(plugin_->tr("washer")) + " " + state_text(*plugin_, u, u.washer, false, now, false);
       if (u.dryer.present)
@@ -697,7 +799,10 @@ class WashTile : public tessera::Tile {
     say(icon_[i], ui::icon(i ? 0xF0917 : 0xF072A), Font::ICON_SMALL,
         m.state == State::RUNNING || m.state == State::DONE ? theme::MARK_GREEN : theme::INK_SOFT);
     place(icon_[i], pad, (h - ih) / 2, ih, ih);
-    say(what_[i], state_text(*plugin_, u, m, !i, now, false), Font::BODY, theme::INK);
+    say(what_[i], !i && strip_shown_ && forecasts(u, now) && u.forecast.phase != 6
+                      ? ready_text(*plugin_, u)
+                      : state_text(*plugin_, u, m, !i, now, false, w - ih - pad * 2),
+        Font::BODY, theme::INK);
     place(what_[i], pad + ih + pad / 2, (h - th) / 2, w - ih - pad * 2, th);
   }
 
@@ -729,7 +834,9 @@ class WashTile : public tessera::Tile {
     if (labels) hour_row(hour_, 0, y + h, width_, tessera::local_time(from).hour, line);
   }
 
-  static constexpr int BARS = 48;
+  static constexpr int BARS = 48, STEPS = 4;
+  lv_obj_t *step_[STEPS]{}, *step_text_[STEPS]{};
+  bool strip_shown_ = false;
   lv_obj_t *hour_[24]{};
   lv_obj_t *mark_[2]{}, *hero_{}, *h_title_{}, *h_when_{}, *h_how_{}, *h_span_{}, *h_cost_{}, *h_saved_{};
   Key hero_key_;
